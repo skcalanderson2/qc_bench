@@ -4,30 +4,29 @@ Current baseline: **`v1.0.1`** (`Lab 0` Plain-English Symbols Primer + **24 Camp
 
 ---
 
-## Phase 1 — Landing Page Screenshots, Certificate & Pre-Video Polish (Current)
-* **Goal:** Lock in final plain-language UX polish across all 25 labs and bring the public download page (`docs/index.html`) to full visual parity with sister project **QN Bench** before batch-rendering videos.
-* **Key Tasks:**
-  1. **6-Card Retina Screenshot Gallery (`docs/images/` + `docs/index.html`):** Capture real Retina Rust UI screenshots showcasing `Lab 0` (Symbols Primer), `Level 7` (Linked Bell Twins & Entanglement Arcs), `Level 11` (Mid-Circuit Quantum Teleportation), `Level 16` (3-Qubit Grover Wave Magnifier), `Level 23` (3-Qubit Bit-Flip Error Correction), and `Quantum Inspector [K]` (1,024-Shot Sampler + OpenQASM 3.0 over the QFT Rainbow Spiral), with a native `<dialog>` lightbox.
-  2. **Printable / Downloadable Completion Certificate (`[G]`):** Unlock a 1-click printable HTML/SVG **Quantum Computing Architect Certificate** inside the Lab Report modal once all 25 labs are completed (with researcher name, stars `/75`, and SHA-256 verification code).
-  3. **25-Lab Copy Consistency:** Align all remaining UI tooltips, help entries, and documentation to reflect `Lab 0` + `24 Levels` (`25 Labs` / `75 Stars`).
+## Phase 1 — Landing Page Screenshots, Certificate & Pre-Video Polish (Completed in `v1.0.2`)
+* **Status:** Shipped in `v1.0.2`.
+* **Delivered:**
+  1. **6-Card Retina Screenshot Gallery (`docs/images/` + `docs/index.html`):** Real Retina Rust UI screenshots showcasing `Lab 0` (Symbols Primer), `Level 7` (Linked Bell Twins & Entanglement Arcs), `Level 11` (Mid-Circuit Quantum Teleportation), `Level 16` (3-Qubit Grover Wave Magnifier), `Level 23` (3-Qubit Bit-Flip Error Correction), and `Quantum Inspector [K]` (1,024-Shot Sampler + OpenQASM 3.0 over the QFT Rainbow Spiral), with a native `<dialog>` lightbox.
+  2. **Printable / Downloadable Completion Certificate (`[G]`):** 1-click printable HTML/SVG **Certificate of Quantum Computing Mastery** inside the Lab Report modal once all 25 labs are completed.
+  3. **25-Lab Copy Consistency:** Aligned all UI tooltips, help entries, scope headers, and documentation to reflect `Lab 0` + `24 Levels` (`25 Labs` / `75 Stars`).
 
 ---
 
-## Phase 2 — 5-Scene Animated 1080p YouTube Video Generator (`Lab 0` + `Levels 1–24`)
-* **Goal:** Upgrade `scripts/generate_lab_videos.py` to match QN Bench's full 5-scene 30fps animated studio pipeline using our approachable everyday language.
-* **Key Tasks:**
-  1. **5 Animated 1080p Scenes per Video:**
-     * *Scene 1:* Animated title card & 15 mK cryogenic chip backdrop.
-     * *Scene 2:* Animated QPU waveguide rails & 3D Bloch globe illustrating the core puzzle or chip hazard.
-     * *Scene 3:* Highlighted plain-English Gate / Hardware Spec cards (`H`, `CNOT`, `ECHO`, `QFT`, `DRAG`, etc.).
-     * *Scene 4:* No-spoiler conceptual signal-flow pipeline with a traveling microwave pulse + 3-point checklist.
-     * *Scene 5:* Call-to-action outro (`STEP [.]`, `RUN [SPACE]`, `play/` URL).
-  2. **Studio Audio & Captions:** Microsoft Edge Neural TTS (`en-US-AndrewNeural`), `-16 LUFS` YouTube loudness normalization, synced `.srt` closed captions, and auto-generated `videos/youtube_metadata.md` titles & descriptions.
-  3. **Preview First, Batch Second:** Render `Lab 0` and `Lab 1` first to verify pacing, typography, and plain-English narration before batch-rendering all 25 videos.
+## Phase 2 — 5-Scene Animated 1080p YouTube Video Generator (`Lab 0` + `Levels 1–24`) (Completed)
+* **Status:** All **25 `.mp4` videos + 25 `.srt` caption files + `videos/youtube_metadata.md`** generated in `videos/`.
+* **Delivered:**
+  1. **5 Animated 1080p 30fps Scenes per Video (`scripts/generate_lab_videos.py`):**
+     * *Scene 1:* Animated title card, superconducting rails & 3D Bloch globe emblem.
+     * *Scene 2:* Animated QPU waveguide rails, hazards/oracles & 3D Bloch compass.
+     * *Scene 3:* Highlighted plain-English Gate / Hardware Spec cards.
+     * *Scene 4:* No-spoiler conceptual signal-flow pipeline + 3-point checklist.
+     * *Scene 5:* Call-to-action outro (`PREVIEW [L]`, `RUN PULSE [SPACE]`, `STEP +10ns [.]`, `play/` URL).
+  2. **Studio Audio & Captions:** Microsoft Edge Neural TTS (`en-US-AndrewNeural`) with automatic WebSocket retry backoff, `-16 LUFS` YouTube loudness normalization, sentence-synced `.srt` closed captions, and `videos/youtube_metadata.md`.
 
 ---
 
-## Phase 3 — YouTube Upload & Zero-Rebuild Live Activation
+## Phase 3 — YouTube Upload & Zero-Rebuild Live Activation (Next)
 * **Goal:** Publish all 25 conceptual video guides on YouTube and showcase them in-app and on the website.
 * **Key Tasks:**
   1. Upload `.mp4` + `.srt` batches to YouTube (working around YouTube's daily upload cap) and paste the 11-character video IDs + playlist URL into `docs/videos.json`.
