@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>QC Bench — Quantum Computing Processor &amp; Circuit Bench (Web, macOS &amp; Windows)</title>
+  <meta name="description" content="Play QC Bench instantly in your browser via WebAssembly or download native macOS (Universal, signed &amp; notarized) and Windows (x64) desktop apps.">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-base: #0b0f18;
+      --bg-surface: #141c2b;
+      --bg-elevated: #1b2538;
+      --border-strong: #4d6280;
+      --border-subtle: #31425c;
+      --text-primary: #eef4fc;
+      --text-secondary: #b4c4da;
+      --accent-cyan: #38bdf8;
+      --accent-green: #34d399;
+      --accent-purple: #a78bfa;
+      --accent-amber: #fbbf24;
+      --accent-red: #f43f5e;
+      --btn-text-dark: #071019;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background:
+        radial-gradient(circle at 18% 12%, color-mix(in oklab, var(--accent-amber) 13%, transparent), transparent 42%),
+        radial-gradient(circle at 84% 18%, color-mix(in oklab, var(--accent-cyan) 14%, transparent), transparent 44%),
+        var(--bg-base);
+    }
+
+    a {
+      color: var(--accent-cyan);
+      text-underline-offset: 0.18em;
+    }
+
+    a:focus-visible, button:focus-visible {
+      outline: 3px solid var(--accent-cyan);
+      outline-offset: 3px;
+    }
+
+    .shell {
+      width: min(1040px, 100% - 2rem);
+      margin-inline: auto;
+      padding-block: 2rem 4rem;
+    }
+
+    header.topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      text-decoration: none;
+      color: var(--text-primary);
+    }
+
+    .brand-mark {
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      border-radius: 10px;
+      border: 1px solid var(--accent-amber);
+      background: var(--bg-surface);
+      display: grid;
+      place-items: center;
+    }
+
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .brand-sub {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    nav.topnav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .nav-link:hover {
+      border-color: var(--accent-cyan);
+      background: var(--bg-elevated);
+    }
+
+    .hero {
+      margin-top: 2.5rem;
+      container-type: inline-size;
+    }
+
+    .hero-grid {
+      display: grid;
+      gap: 2rem;
+      grid-template-columns: 1fr;
+      align-items: start;
+    }
+
+    @container (min-width: 740px) {
+      .hero-grid {
+        grid-template-columns: 1.25fr 0.95fr;
+      }
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.3rem 0.75rem;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--accent-amber);
+      font-size: 0.82rem;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      letter-spacing: 0.03em;
+    }
+
+    h1 {
+      margin: 1rem 0 0.85rem;
+      font-size: clamp(2rem, 1.4rem + 2.6vw, 3.3rem);
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+    }
+
+    .lead {
+      margin: 0 0 1.5rem;
+      font-size: clamp(1rem, 0.95rem + 0.35vw, 1.15rem);
+      color: var(--text-secondary);
+      max-width: 58ch;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.35rem 0.7rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      font-size: 0.84rem;
+      color: var(--text-primary);
+    }
+
+    .download-card {
+      background: var(--bg-surface);
+      border: 2px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 1.5rem;
+    }
+
+    .release-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .release-ver {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--accent-green);
+    }
+
+    .release-meta {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    .btn-primary {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+      padding: 0.9rem 1.2rem;
+      border-radius: 10px;
+      border: 2px solid var(--accent-cyan);
+      background: var(--accent-cyan);
+      color: var(--btn-text-dark);
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 1.02rem;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover {
+      background: color-mix(in oklab, var(--accent-cyan) 86%, white);
+    }
+
+    .btn-play-web {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      padding: 0.85rem 1.4rem;
+      border-radius: 10px;
+      border: 2px solid var(--accent-amber);
+      background: var(--accent-amber);
+      color: var(--btn-text-dark);
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 1.02rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .btn-play-web:hover {
+      background: color-mix(in oklab, var(--accent-amber) 86%, white);
+    }
+
+    .btn-stack {
+      display: grid;
+      gap: 0.65rem;
+    }
+
+    .btn-platform-alt {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      justify-content: center;
+      gap: 0.6rem;
+      padding: 0.8rem 1.1rem;
+      border-radius: 10px;
+      border: 2px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.96rem;
+    }
+
+    .btn-platform-alt:hover {
+      border-color: var(--accent-cyan);
+    }
+
+    .btn-secondary-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.55rem;
+      margin-top: 0.75rem;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 0.6rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent-cyan);
+    }
+
+    .checksum-box {
+      margin-top: 1rem;
+      padding: 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-base);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      word-break: break-all;
+    }
+
+    .checksum-box strong {
+      display: block;
+      color: var(--text-primary);
+      margin-bottom: 0.25rem;
+    }
+
+    .status-note {
+      margin-top: 0.85rem;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    section.block {
+      margin-top: 3rem;
+      container-type: inline-size;
+    }
+
+    h2 {
+      font-size: clamp(1.35rem, 1.15rem + 0.8vw, 1.8rem);
+      margin: 0 0 1rem;
+    }
+
+    .cards {
+      display: grid;
+      gap: 1rem;
+      grid-template-columns: 1fr;
+    }
+
+    @container (min-width: 600px) {
+      .cards {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @container (min-width: 900px) {
+      .cards.three {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 1.2rem;
+    }
+
+    .card h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1.02rem;
+      color: var(--text-primary);
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+    }
+
+    .tag {
+      display: inline-block;
+      margin-bottom: 0.5rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--accent-amber);
+    }
+
+    .steps {
+      margin: 0;
+      padding-left: 1.25rem;
+      color: var(--text-secondary);
+    }
+
+    .steps li {
+      margin-bottom: 0.55rem;
+    }
+
+    .steps strong {
+      color: var(--text-primary);
+    }
+
+    .release-notes {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 1.25rem;
+      color: var(--text-secondary);
+      white-space: pre-wrap;
+      font-size: 0.92rem;
+    }
+
+    footer {
+      margin-top: 3.5rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    @media (forced-colors: active) {
+      .download-card, .card, .badge, .nav-link, .btn-primary, .btn-play-web, .btn-platform-alt, .btn-secondary {
+        border: 2px solid ButtonText;
+      }
+      .btn-primary {
+        background: Highlight;
+        color: HighlightText;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+            <line x1="3" y1="9" x2="29" y2="9" stroke="#d6ac4c" stroke-width="2" stroke-linecap="round"/>
+            <line x1="3" y1="23" x2="29" y2="23" stroke="#d6ac4c" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="16" cy="16" r="8" fill="#0f1826" stroke="#38bdf8" stroke-width="1.8"/>
+            <ellipse cx="16" cy="16" rx="8" ry="2.8" stroke="#a78bfa" stroke-width="1.2"/>
+            <line x1="16" y1="16" x2="21" y2="11" stroke="#34d399" stroke-width="2.2" stroke-linecap="round"/>
+            <circle cx="21" cy="11" r="1.8" fill="#eef4fc"/>
+          </svg>
+        </span>
+        <span>
+          <span class="brand-title">QC Bench</span><br>
+          <span class="brand-sub">15 mK QUANTUM COMPUTING PROCESSOR &amp; CIRCUIT BENCH</span>
+        </span>
+      </a>
+      <nav class="topnav" aria-label="Project links">
+        <a class="nav-link" href="./play/">▶ Play in Browser</a>
+        <a class="nav-link" href="https://github.com/skcalanderson2/qc_bench">GitHub Repository</a>
+        <a class="nav-link" href="https://github.com/skcalanderson2/qc_bench/releases">All Releases</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="hero-grid">
+          <div>
+            <span class="eyebrow">RUST + EGUI • WEB, MACOS UNIVERSAL &amp; WINDOWS</span>
+            <h1 id="hero-heading">Master quantum computing on a live cryogenic QPU bench.</h1>
+            <p class="lead">
+              <strong>QC Bench</strong> is an interactive 2D quantum processor &amp; circuit lab that takes learners
+              from a plain-English <strong>Lab 0 Symbols Primer</strong> (<code>|0&gt;</code>, <code>|1&gt;</code>, <code>|+&gt;</code>, Bloch globes)
+              all the way through Bell entanglement, Quantum Teleportation, Grover's Search, Shor's Period-Finding QFT+,
+              superconducting SWAP compilation, and 3-Qubit Quantum Error Correction.
+            </p>
+            <a class="btn-play-web" href="./play/">
+              <span>▶ Play QC Bench in Browser (WebAssembly)</span>
+            </a>
+            <div class="badges" aria-label="Release assurances">
+              <span class="badge">✓ Instant Play in Browser (WASM)</span>
+              <span class="badge">✓ macOS Universal Signed &amp; Notarized</span>
+              <span class="badge">✓ Windows 10/11 (x64) Native App</span>
+              <span class="badge">✓ Lab 0 Primer + 24 Quantum Labs • Sandbox • OpenQASM 3.0</span>
+            </div>
+          </div>
+
+          <aside class="download-card" aria-labelledby="dl-heading">
+            <div class="release-header">
+              <span id="dl-heading" class="release-ver" data-el="version">Latest Release</span>
+              <span class="release-meta" data-el="date">macOS Universal &amp; Windows x64</span>
+            </div>
+
+            <div class="btn-stack" data-el="platform-buttons">
+              <a class="btn-primary" data-el="dmg-link" href="https://github.com/skcalanderson2/qc_bench/releases/latest">
+                <span>⬇ Download for macOS Universal (.dmg)</span>
+              </a>
+              <a class="btn-platform-alt" data-el="win-setup-link" href="https://github.com/skcalanderson2/qc_bench/releases/latest">
+                <span>⬇ Download for Windows (.exe)</span>
+              </a>
+            </div>
+
+            <div class="btn-secondary-row">
+              <a class="btn-secondary" data-el="zip-link" href="https://github.com/skcalanderson2/qc_bench/releases/latest">
+                macOS .zip
+              </a>
+              <a class="btn-secondary" data-el="win-zip-link" href="https://github.com/skcalanderson2/qc_bench/releases/latest">
+                Windows .zip
+              </a>
+              <a class="btn-secondary" data-el="release-link" href="https://github.com/skcalanderson2/qc_bench/releases/latest">
+                Release Page
+              </a>
+            </div>
+
+            <div class="checksum-box">
+              <strong data-el="sha-label">SHA-256 Checksum</strong>
+              <span data-el="sha256">Loading from GitHub Releases…</span>
+            </div>
+
+            <p class="status-note" data-el="status">
+              macOS builds are signed &amp; Apple-notarized. Windows builds are unsigned (click <em>More info → Run anyway</em> if SmartScreen prompts). Future updates notify you inside the app and only install with your permission.
+            </p>
+          </aside>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="features-heading">
+        <h2 id="features-heading">Interactive Quantum Lab Highlights</h2>
+        <div class="cards three">
+          <article class="card">
+            <span class="tag">LAB 0 PRIMER</span>
+            <h3>Everyday Language First</h3>
+            <p>Decodes Dirac kets (<code>|0&gt;</code>, <code>|1&gt;</code>, <code>|psi&gt;</code>), why <code>sqrt(2)</code> appears in wave probabilities, and how to read 3D Bloch globes with zero prior physics background.</p>
+          </article>
+          <article class="card">
+            <span class="tag">+10ns STEPPER</span>
+            <h3>Animated Pulse Wavefronts</h3>
+            <p>Watch synchronized microwave pulses sweep across gold superconducting rails at 60 Hz—or step one gate column at a time (<code>[.]</code>) as Bloch vectors and entanglement arcs evolve live.</p>
+          </article>
+          <article class="card">
+            <span class="tag">OPENQASM 3.0</span>
+            <h3>Real Hardware &amp; Code Export</h3>
+            <p>Open the Quantum Inspector (<code>[K]</code>) to sample 1,024 hardware shots, inspect full complex ket amplitudes, and copy standard <code>OPENQASM 3.0</code> code ready for IBM Quantum &amp; Qiskit.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="install-heading">
+        <h2 id="install-heading">Installation &amp; Automatic Updates</h2>
+        <div class="cards three">
+          <div class="card">
+            <span class="tag">MACOS INSTALL</span>
+            <h3>Signed &amp; Notarized Installer</h3>
+            <ol class="steps">
+              <li>Download <strong>QC-Bench-*-macos-universal.dmg</strong> above and open it.</li>
+              <li>Drag <strong>QC Bench.app</strong> into the <strong>Applications</strong> folder.</li>
+              <li>Launch <strong>QC Bench</strong> — signed and notarized by Apple for Gatekeeper.</li>
+            </ol>
+          </div>
+          <div class="card">
+            <span class="tag">WINDOWS INSTALL</span>
+            <h3>Windows 10/11 (x64)</h3>
+            <ol class="steps">
+              <li>Download <strong>QC-Bench-*-windows-x64-setup.exe</strong> (or extract the portable <strong>.zip</strong>).</li>
+              <li>Because the Windows build is unsigned, if SmartScreen appears click <strong>More info → Run anyway</strong>.</li>
+              <li>Installs per-user (no admin required) so in-app updates work cleanly.</li>
+            </ol>
+          </div>
+          <div class="card">
+            <span class="tag">SELF-UPDATE</span>
+            <h3>Permission-Based Updates</h3>
+            <ol class="steps">
+              <li>On launch (or via <strong>U</strong>), QC Bench checks GitHub Releases in the background.</li>
+              <li>When an update is available, a modal displays release notes and asks for permission.</li>
+              <li>Clicking <strong>Install &amp; Relaunch</strong> verifies SHA-256 (plus Apple Developer Team ID on macOS) before swapping.</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="curriculum-heading">
+        <h2 id="curriculum-heading">Lab 0 Primer + 24 Quantum Computing Labs + Sandbox</h2>
+        <div class="cards">
+          <article class="card">
+            <span class="tag">LAB 0 &amp; ACT I (LEVELS 1–6)</span>
+            <h3>Symbols, Superposition &amp; Spin-Echo</h3>
+            <p>Start with plain-English symbol cards in Lab 0, flip qubits with microwave pi-pulses, spin 50/50 quantum coins with Hadamard, steer wave interference (<code>H-Z-H</code>), wind Magic <code>T</code> phases, and refocus <code>T2*</code> magnetic drift with Hahn Spin-Echo.</p>
+          </article>
+          <article class="card">
+            <span class="tag">ACT II (LEVELS 7–12)</span>
+            <h3>Entanglement, Teleportation &amp; CHSH</h3>
+            <p>Forge Bell pairs (watching individual Bloch globes shrink to zero purity as violet entanglement chords ignite), steer Spin Singlets, run Superdense Coding, build 3-qubit GHZ cat states, execute Mid-Circuit Quantum Teleportation, and beat the 75% classical bound in the CHSH Bell Game.</p>
+          </article>
+          <article class="card">
+            <span class="tag">ACT III (LEVELS 13–18)</span>
+            <h3>Deutsch, Grover, QFT &amp; Shor's Core</h3>
+            <p>Use <code>|-&gt;</code> phase kickback to solve Deutsch and Bernstein-Vazirani in 1 query, build 2-qubit and 3-qubit Grover Diffusion amplifiers, wind an 8-bar rainbow spiral with the 3-Qubit Quantum Fourier Transform, and extract modular eigenphases via Shor's Inverse <code>QFT+</code>.</p>
+          </article>
+          <article class="card">
+            <span class="tag">ACT IV (LEVELS 19–24) &amp; SANDBOX</span>
+            <h3>Real QPU Compilation, QEC &amp; Sharing</h3>
+            <p>Route across broken chip couplers with <code>SWAP</code>, compile transfers from native transmon <code>CZ + H</code> gates, suppress leakage &amp; <code>ZZ</code> crosstalk with <code>DRAG</code> and <code>ISOL</code>, run the Fredkin SWAP Test, master 3-Qubit Bit-Flip &amp; Phase-Flip QEC, or share playable <code>#bp=</code> and <code>#challenge=</code> browser URLs!</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="notes-heading">
+        <h2 id="notes-heading">Latest Release Notes</h2>
+        <div class="release-notes" data-el="notes">Fetching latest release notes from GitHub…</div>
+      </section>
+    </main>
+
+    <footer>
+      <span>QC Bench — Copyright &copy; 2026 Al Anderson • Educational &amp; Non-Commercial Use Only (<a href="https://github.com/skcalanderson2/qc_bench/blob/main/LICENSE">PolyForm Noncommercial 1.0.0</a> &amp; <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>)</span>
+      <span>Built with Rust + egui (Native &amp; WebAssembly) • Sister Lab: <a href="https://skcalanderson2.github.io/qn_bench/">QN Bench</a> • <a href="https://github.com/skcalanderson2/qc_bench">GitHub</a></span>
+    </footer>
+  </div>
+
+  <script>
+    (async function loadLatestRelease() {
+      const repo = "skcalanderson2/qc_bench";
+      const apiUrl = `https://api.github.com/repos/${repo}/releases/latest`;
+      const el = (name) => document.querySelector(`[data-el="${name}"]`);
+
+      const formatBytes = (bytes) => {
+        if (!bytes) return "";
+        const mb = bytes / (1024 * 1024);
+        return `${mb.toFixed(1)} MB`;
+      };
+
+      try {
+        const res = await fetch(apiUrl, { headers: { Accept: "application/vnd.github+json" } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rel = await res.json();
+
+        const tag = rel.tag_name || "Latest";
+        el("version").textContent = tag;
+
+        const assets = rel.assets || [];
+        const dmg = assets.find((a) => a.name.endsWith(".dmg"));
+        const macZip = assets.find((a) => a.name.endsWith(".zip") && a.name.toLowerCase().includes("macos"));
+        const winSetup = assets.find((a) => a.name.endsWith(".exe"));
+        const winZip = assets.find((a) => a.name.endsWith(".zip") && a.name.toLowerCase().includes("windows"));
+        const sums = assets.find((a) => a.name === "SHA256SUMS.txt");
+        const winSums = assets.find((a) => a.name === "SHA256SUMS-windows.txt");
+
+        const isWin = /Windows/i.test(navigator.userAgent);
+        const pubDate = rel.published_at ? new Date(rel.published_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
+        el("date").textContent = [pubDate, "macOS & Windows"].filter(Boolean).join(" • ");
+
+        const dmgLink = el("dmg-link");
+        const winLink = el("win-setup-link");
+
+        if (dmg) {
+          dmgLink.href = dmg.browser_download_url;
+          dmgLink.textContent = `⬇ Download for macOS (.dmg • ${formatBytes(dmg.size)})`;
+        }
+        if (winSetup) {
+          winLink.href = winSetup.browser_download_url;
+          winLink.textContent = `⬇ Download for Windows (.exe • ${formatBytes(winSetup.size)})`;
+        } else if (winZip) {
+          winLink.href = winZip.browser_download_url;
+          winLink.textContent = `⬇ Download for Windows (.zip • ${formatBytes(winZip.size)})`;
+        } else {
+          winLink.textContent = "Windows build compiling on GitHub Actions…";
+        }
+
+        if (isWin && (winSetup || winZip)) {
+          winLink.className = "btn-primary";
+          dmgLink.className = "btn-platform-alt";
+          el("platform-buttons").prepend(winLink);
+        }
+
+        if (macZip) {
+          el("zip-link").href = macZip.browser_download_url;
+        }
+        if (winZip) {
+          el("win-zip-link").href = winZip.browser_download_url;
+        }
+        if (rel.html_url) {
+          el("release-link").href = rel.html_url;
+        }
+        el("notes").textContent = (rel.body || "macOS & Windows desktop release.").trim();
+
+        const primaryAsset = isWin ? (winSetup || winZip || dmg) : (dmg || winSetup);
+        const primarySums = isWin ? (winSums || sums) : (sums || winSums);
+        if (primaryAsset) {
+          el("sha-label").textContent = `SHA-256 Checksum (${primaryAsset.name})`;
+        }
+        if (primaryAsset && primaryAsset.digest) {
+          el("sha256").textContent = primaryAsset.digest.replace(/^sha256:/i, "");
+        } else if (primarySums) {
+          el("sha256").innerHTML = "";
+          const link = document.createElement("a");
+          link.href = primarySums.browser_download_url;
+          link.textContent = `Download ${primarySums.name} from GitHub Release`;
+          el("sha256").appendChild(link);
+        } else {
+          el("sha256").textContent = "See GitHub Release assets for checksum verification.";
+        }
+      } catch {
+        el("version").textContent = "GitHub Releases";
+        el("sha256").textContent = "Available on the GitHub Releases page.";
+        el("notes").textContent = "Visit the GitHub Releases page to view the latest release notes and signed downloads.";
+      }
+    })();
+  </script>
+</body>
+</html>

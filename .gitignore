@@ -1,0 +1,23 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+
+# Build & packaging outputs
+/build/
+/dist/
+/docs/play/
+/videos/
+
+# Python virtualenv & caches (for video generation script)
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Editor / OS files
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+*.log

@@ -1,0 +1,1871 @@
+//! 60 Hz Cryogenic QPU Pulse Simulator (`ChipSim`), multi-probe verifier, Undo/Redo, and 24-level test suite.
+
+use crate::levels::build_levels;
+use crate::model::*;
+use crate::qasm::export_openqasm3;
+use crate::quantum::{Complex, QuantumRegister};
+use egui::Color32;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const FRAMES_PER_COL: u32 = 10;
+const MAX_UNDO: usize = 64;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum SfxEvent {
+    Place = 0,
+    Remove = 1,
+    Select = 2,
+    Fire = 3,
+    Gate1Q = 4,
+    Entangle = 5,
+    Phase = 6,
+    Swap = 7,
+    Echo = 8,
+    Readout = 9,
+    Oracle = 10,
+    Hazard = 11,
+    Success = 12,
+    ThreeStar = 13,
+    Fail = 14,
+}
+
+#[derive(Debug, Clone)]
+pub struct Particle {
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub life: f32,
+    pub color: Color32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Shockwave {
+    pub col: f32,
+    pub q: f32,
+    pub radius: f32,
+    pub alpha: f32,
+    pub color: Color32,
+}
+
+#[derive(Debug, Clone)]
+struct UndoSnapshot {
+    ops: Vec<PlacedOp>,
+    inventory: BTreeMap<Placeable, u32>,
+    sandbox_bp: SandboxBlueprint,
+}
+
+pub struct ChipSim {
+    pub levels: Vec<LevelDef>,
+    pub level_idx: usize,
+    pub completed_levels: BTreeSet<usize>,
+    pub level_stars: BTreeMap<usize, u8>,
+    pub seen_briefings: BTreeSet<usize>,
+
+    // Active board state
+    pub num_qubits: usize,
+    pub num_cols: usize,
+    pub init_states: Vec<InitState>,
+    pub restricted_topology: bool,
+    pub couplers: Vec<(usize, usize)>,
+    pub ops: Vec<PlacedOp>,
+    pub hazards: Vec<(usize, usize, CellHazard)>,
+    pub fixed_blocks: Vec<FixedBlock>,
+    pub inventory: BTreeMap<Placeable, u32>,
+    pub selected: Option<Placeable>,
+
+    // Pending multi-qubit anchor clicks `(col, vec![q0, ...])`
+    pub pending_col: Option<usize>,
+    pub pending_qubits: Vec<usize>,
+
+    // Playback & Debugger
+    pub sim_active: bool,
+    pub paused: bool,
+    pub sim_speed: f32,
+    pub sim_state: SimState,
+    pub level_complete: bool,
+    pub pulse_frame: u32,
+    pub pulse_col_applied: Option<usize>,
+    pub live_reg: QuantumRegister,
+    pub preview_reg: QuantumRegister,
+    pub align_preview: bool,
+    pub erase_mode: bool,
+    pub colorblind_mode: bool,
+
+    // Telemetry history & diagnostics
+    pub fidelity_trace: Vec<f32>,
+    pub coherence_trace: Vec<f32>,
+    pub last_fidelity: f64,
+    pub last_chsh_s: f64,
+    pub sampled_shots: Vec<usize>,
+    pub sample_seed: u64,
+    pub status_msg: String,
+    pub status_color: Color32,
+    pub hint_tier: u8,
+
+    // Sandbox & Educator Challenge state
+    pub sandbox_mode: bool,
+    pub challenge_mode: bool,
+    pub challenge_title: String,
+    pub challenge_goal: String,
+    pub challenge_target: Option<TargetSpec>,
+    pub challenge_par: usize,
+    pub sandbox_bp: SandboxBlueprint,
+    pub sandbox_tab: SandboxTab,
+    pub sandbox_tool: SandboxTool,
+    pub sandbox_json_buf: String,
+    pub sandbox_json_msg: Option<(String, Color32)>,
+    pub cert_student_name: String,
+    pub confirm_reset_progress: bool,
+
+    // Visual & Audio queues
+    pub particles: Vec<Particle>,
+    pub shockwaves: Vec<Shockwave>,
+    pub pending_sfx: Vec<SfxEvent>,
+
+    undo_stack: Vec<UndoSnapshot>,
+    redo_stack: Vec<UndoSnapshot>,
+}
+
+impl ChipSim {
+    pub fn new() -> Self {
+        let levels = build_levels();
+        let dummy_reg = QuantumRegister::from_inits(&[InitState::Zero], 4);
+        let mut s = Self {
+            levels,
+            level_idx: 0,
+            completed_levels: BTreeSet::new(),
+            level_stars: BTreeMap::new(),
+            seen_briefings: BTreeSet::new(),
+            num_qubits: 1,
+            num_cols: 6,
+            init_states: vec![InitState::Zero],
+            restricted_topology: false,
+            couplers: Vec::new(),
+            ops: Vec::new(),
+            hazards: Vec::new(),
+            fixed_blocks: Vec::new(),
+            inventory: BTreeMap::new(),
+            selected: None,
+            pending_col: None,
+            pending_qubits: Vec::new(),
+            sim_active: false,
+            paused: false,
+            sim_speed: 1.0,
+            sim_state: SimState::Ready,
+            level_complete: false,
+            pulse_frame: 0,
+            pulse_col_applied: None,
+            live_reg: dummy_reg.clone(),
+            preview_reg: dummy_reg,
+            align_preview: true,
+            erase_mode: false,
+            colorblind_mode: false,
+            fidelity_trace: Vec::new(),
+            coherence_trace: Vec::new(),
+            last_fidelity: 0.0,
+            last_chsh_s: 2.0,
+            sampled_shots: Vec::new(),
+            sample_seed: 2026,
+            status_msg: String::new(),
+            status_color: TEXT_MUTED,
+            hint_tier: 0,
+            sandbox_mode: false,
+            challenge_mode: false,
+            challenge_title: String::new(),
+            challenge_goal: String::new(),
+            challenge_target: None,
+            challenge_par: 4,
+            sandbox_bp: SandboxBlueprint::default(),
+            sandbox_tab: SandboxTab::SingleQ,
+            sandbox_tool: SandboxTool::Gate(Placeable::H),
+            sandbox_json_buf: String::new(),
+            sandbox_json_msg: None,
+            cert_student_name: String::new(),
+            confirm_reset_progress: false,
+            particles: Vec::new(),
+            shockwaves: Vec::new(),
+            pending_sfx: Vec::new(),
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+        };
+        s.load_level(0);
+        s
+    }
+
+    pub fn current_level(&self) -> &LevelDef {
+        &self.levels[self.level_idx]
+    }
+
+    pub fn active_target(&self) -> TargetSpec {
+        if self.challenge_mode {
+            self.challenge_target.clone().unwrap_or(TargetSpec::Sandbox)
+        } else if self.sandbox_mode {
+            TargetSpec::Sandbox
+        } else {
+            self.current_level().target.clone()
+        }
+    }
+
+    pub fn load_level(&mut self, idx: usize) {
+        let idx = idx.min(self.levels.len().saturating_sub(1));
+        self.level_idx = idx;
+        self.sandbox_mode = false;
+        self.challenge_mode = false;
+        let lvl = self.levels[idx].clone();
+
+        self.num_qubits = lvl.num_qubits;
+        self.num_cols = lvl.num_cols;
+        self.init_states = lvl.init_states.clone();
+        self.restricted_topology = lvl.restricted_topology;
+        self.couplers = lvl.couplers.clone();
+        self.ops = lvl.fixed_ops.clone();
+        self.hazards = lvl.hazards.clone();
+        self.fixed_blocks = lvl.fixed_blocks.clone();
+        self.inventory = lvl.inventory.clone();
+        self.selected = Placeable::ALL
+            .iter()
+            .copied()
+            .find(|p| self.inventory.get(p).copied().unwrap_or(0) > 0);
+        self.pending_col = None;
+        self.pending_qubits.clear();
+        self.hint_tier = 0;
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.reset_pulse_state();
+        self.status_msg = format!("GOAL: {}", lvl.goal_text);
+        self.status_color = ACCENT_CYAN;
+    }
+
+    pub fn exit_sandbox(&mut self, idx: usize) {
+        self.load_level(idx);
+    }
+
+    pub fn enter_sandbox(&mut self) {
+        self.sandbox_mode = true;
+        self.challenge_mode = false;
+        self.sync_sandbox_from_bp();
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.status_msg = "SANDBOX LAB: Build any quantum circuit, inspect OpenQASM 3.0 [K], or share a #bp= link!".into();
+        self.status_color = ACCENT_PURPLE;
+    }
+
+    pub fn sync_sandbox_from_bp(&mut self) {
+        let bp = self.sandbox_bp.clone();
+        self.num_qubits = bp.num_qubits.clamp(1, MAX_QUBITS);
+        self.num_cols = bp.num_cols.clamp(4, MAX_COLS);
+        self.init_states = bp.init_states.clone();
+        self.init_states.resize(self.num_qubits, InitState::Zero);
+        self.restricted_topology = bp.restricted_topology;
+        self.couplers = bp.couplers.clone();
+        self.ops = bp.ops.clone();
+        self.hazards = bp.hazards.clone();
+        self.fixed_blocks = bp.fixed_blocks.clone();
+        self.pending_col = None;
+        self.pending_qubits.clear();
+        self.reset_pulse_state();
+    }
+
+    pub fn write_board_to_sandbox_bp(&mut self) {
+        if self.sandbox_mode && !self.challenge_mode {
+            self.sandbox_bp.num_qubits = self.num_qubits;
+            self.sandbox_bp.num_cols = self.num_cols;
+            self.sandbox_bp.init_states = self.init_states.clone();
+            self.sandbox_bp.restricted_topology = self.restricted_topology;
+            self.sandbox_bp.couplers = self.couplers.clone();
+            self.sandbox_bp.ops = self.ops.clone();
+            self.sandbox_bp.hazards = self.hazards.clone();
+            self.sandbox_bp.fixed_blocks = self.fixed_blocks.clone();
+        }
+    }
+
+    pub fn clear_sandbox(&mut self) {
+        self.push_undo();
+        self.ops.clear();
+        self.hazards.clear();
+        self.fixed_blocks.clear();
+        self.init_states = vec![InitState::Zero; self.num_qubits];
+        self.write_board_to_sandbox_bp();
+        self.reset_pulse_state();
+        self.status_msg = "Cleared Sandbox QPU bench.".into();
+        self.status_color = ACCENT_CYAN;
+    }
+
+    pub fn resize_sandbox_grid(&mut self, new_qubits: usize, new_cols: usize) {
+        if !self.sandbox_mode || self.challenge_mode {
+            return;
+        }
+        self.push_undo();
+        self.num_qubits = new_qubits.clamp(1, MAX_QUBITS);
+        self.num_cols = new_cols.clamp(4, MAX_COLS);
+        self.init_states.resize(self.num_qubits, InitState::Zero);
+        self.ops
+            .retain(|o| o.col < self.num_cols && o.active_qubits().iter().all(|&q| q < self.num_qubits));
+        self.hazards
+            .retain(|&(c, q, _)| c < self.num_cols && q < self.num_qubits);
+        self.couplers
+            .retain(|&(a, b)| a < self.num_qubits && b < self.num_qubits);
+        self.write_board_to_sandbox_bp();
+        self.reset_pulse_state();
+    }
+
+    pub fn load_sandbox_blueprint(&mut self, bp: SandboxBlueprint, as_challenge: bool) -> Result<(), String> {
+        if bp.num_qubits == 0 || bp.num_qubits > MAX_QUBITS || bp.num_cols == 0 || bp.num_cols > MAX_COLS {
+            return Err("Invalid QPU dimensions in blueprint.".into());
+        }
+        if as_challenge {
+            self.sandbox_mode = false;
+            self.challenge_mode = true;
+            self.challenge_title = format!("CHALLENGE: {}", bp.name);
+            self.challenge_goal = bp
+                .challenge_goal
+                .clone()
+                .unwrap_or_else(|| "Solve the custom instructor quantum challenge!".into());
+            self.challenge_target = bp.challenge_target.clone();
+            self.challenge_par = bp.challenge_par.unwrap_or(4);
+            self.num_qubits = bp.num_qubits;
+            self.num_cols = bp.num_cols;
+            self.init_states = bp.init_states.clone();
+            self.init_states.resize(self.num_qubits, InitState::Zero);
+            self.restricted_topology = bp.restricted_topology;
+            self.couplers = bp.couplers.clone();
+            self.ops = bp
+                .ops
+                .iter()
+                .copied()
+                .map(|mut o| {
+                    o.fixed = true;
+                    o
+                })
+                .collect();
+            self.hazards = bp.hazards.clone();
+            self.fixed_blocks = bp.fixed_blocks.clone();
+            self.inventory = bp.challenge_inventory.clone().unwrap_or_default();
+            self.selected = Placeable::ALL
+                .iter()
+                .copied()
+                .find(|p| self.inventory.get(p).copied().unwrap_or(0) > 0);
+            self.reset_pulse_state();
+            self.status_msg = format!("CHALLENGE GOAL: {}", self.challenge_goal);
+            self.status_color = ACCENT_AMBER;
+        } else {
+            self.sandbox_bp = bp;
+            self.sync_sandbox_from_bp();
+        }
+        Ok(())
+    }
+
+    pub fn refresh_sandbox_json(&mut self) {
+        self.write_board_to_sandbox_bp();
+        self.sandbox_json_buf = serde_json::to_string_pretty(&self.sandbox_bp).unwrap_or_default();
+        self.sandbox_json_msg = None;
+    }
+
+    pub fn clone_current_level_to_sandbox(&mut self) {
+        let lvl = self.current_level().clone();
+        let bp = SandboxBlueprint {
+            name: format!("Lab Clone — {}", lvl.title),
+            num_qubits: lvl.num_qubits,
+            num_cols: lvl.num_cols.max(10),
+            init_states: lvl.init_states,
+            restricted_topology: lvl.restricted_topology,
+            couplers: lvl.couplers,
+            ops: self
+                .ops
+                .iter()
+                .copied()
+                .map(|mut o| {
+                    o.fixed = false;
+                    o
+                })
+                .collect(),
+            hazards: lvl.hazards,
+            fixed_blocks: lvl.fixed_blocks,
+            challenge_goal: None,
+            challenge_inventory: None,
+            challenge_target: None,
+            challenge_par: None,
+        };
+        self.sandbox_bp = bp;
+        self.enter_sandbox();
+    }
+
+    pub fn starter_sandbox_templates() -> Vec<SandboxBlueprint> {
+        vec![
+            SandboxBlueprint::default(),
+            SandboxBlueprint {
+                name: "3-Qubit GHZ Cat State".into(),
+                num_qubits: 3,
+                num_cols: 10,
+                init_states: vec![InitState::Zero; 3],
+                restricted_topology: false,
+                couplers: vec![(0, 1), (1, 2)],
+                ops: vec![
+                    PlacedOp::single(1, Placeable::H, 0, false),
+                    PlacedOp::two(2, Placeable::Cnot, 0, 1, false),
+                    PlacedOp::two(3, Placeable::Cnot, 1, 2, false),
+                ],
+                hazards: vec![],
+                fixed_blocks: vec![],
+                challenge_goal: None,
+                challenge_inventory: None,
+                challenge_target: None,
+                challenge_par: None,
+            },
+            SandboxBlueprint {
+                name: "Quantum Teleportation (MCM)".into(),
+                num_qubits: 3,
+                num_cols: 10,
+                init_states: vec![InitState::ProbePsi, InitState::Zero, InitState::Zero],
+                restricted_topology: false,
+                couplers: vec![(0, 1), (1, 2)],
+                ops: vec![
+                    PlacedOp::single(0, Placeable::H, 1, false),
+                    PlacedOp::two(1, Placeable::Cnot, 1, 2, false),
+                    PlacedOp::two(2, Placeable::Cnot, 0, 1, false),
+                    PlacedOp::single(3, Placeable::H, 0, false),
+                    PlacedOp::single(4, Placeable::Mcm, 0, false),
+                    PlacedOp::single(4, Placeable::Mcm, 1, false),
+                    PlacedOp::two(6, Placeable::CxFeed, 1, 2, false),
+                    PlacedOp::two(7, Placeable::CzFeed, 0, 2, false),
+                ],
+                hazards: vec![],
+                fixed_blocks: vec![],
+                challenge_goal: None,
+                challenge_inventory: None,
+                challenge_target: None,
+                challenge_par: None,
+            },
+            SandboxBlueprint {
+                name: "3-Qubit QFT Rainbow Spiral".into(),
+                num_qubits: 3,
+                num_cols: 10,
+                init_states: vec![InitState::Zero, InitState::Zero, InitState::One],
+                restricted_topology: false,
+                couplers: vec![(0, 1), (1, 2), (0, 2)],
+                ops: vec![
+                    PlacedOp::single(1, Placeable::H, 0, false),
+                    PlacedOp::two(2, Placeable::Cp90, 1, 0, false),
+                    PlacedOp::two(3, Placeable::Cp45, 2, 0, false),
+                    PlacedOp::single(4, Placeable::H, 1, false),
+                    PlacedOp::two(5, Placeable::Cp90, 2, 1, false),
+                    PlacedOp::single(6, Placeable::H, 2, false),
+                    PlacedOp::two(7, Placeable::Swap, 0, 2, false),
+                ],
+                hazards: vec![],
+                fixed_blocks: vec![],
+                challenge_goal: None,
+                challenge_inventory: None,
+                challenge_target: None,
+                challenge_par: None,
+            },
+            SandboxBlueprint {
+                name: "2-Qubit Grover Search".into(),
+                num_qubits: 2,
+                num_cols: 9,
+                init_states: vec![InitState::Zero, InitState::Zero],
+                restricted_topology: false,
+                couplers: vec![(0, 1)],
+                ops: vec![
+                    PlacedOp::single(0, Placeable::H, 0, false),
+                    PlacedOp::single(0, Placeable::H, 1, false),
+                    PlacedOp::single(2, Placeable::H, 0, false),
+                    PlacedOp::single(2, Placeable::H, 1, false),
+                    PlacedOp::single(3, Placeable::X, 0, false),
+                    PlacedOp::single(3, Placeable::X, 1, false),
+                    PlacedOp::two(4, Placeable::Cz, 0, 1, false),
+                    PlacedOp::single(5, Placeable::X, 0, false),
+                    PlacedOp::single(5, Placeable::X, 1, false),
+                    PlacedOp::single(6, Placeable::H, 0, false),
+                    PlacedOp::single(6, Placeable::H, 1, false),
+                ],
+                hazards: vec![],
+                fixed_blocks: vec![FixedBlock {
+                    col: 1,
+                    q_start: 0,
+                    q_end: 1,
+                    kind: FixedBlockKind::Grover2Q { marked: 0b10 },
+                }],
+                challenge_goal: None,
+                challenge_inventory: None,
+                challenge_target: None,
+                challenge_par: None,
+            },
+        ]
+    }
+
+    /// Returns components relevant to the current campaign level (preserving `Placeable::ALL` order).
+    pub fn active_components(&self) -> Vec<Placeable> {
+        let base_inv = if self.challenge_mode {
+            self.inventory.clone()
+        } else {
+            self.current_level().inventory.clone()
+        };
+        let mut out = Vec::new();
+        for &p in &Placeable::ALL {
+            if base_inv.contains_key(&p) || self.inventory.get(&p).copied().unwrap_or(0) > 0 {
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    pub fn is_coupled(&self, qa: usize, qb: usize) -> bool {
+        if !self.restricted_topology || qa == qb {
+            return true;
+        }
+        self.couplers
+            .iter()
+            .any(|&(a, b)| (a == qa && b == qb) || (a == qb && b == qa))
+    }
+
+    pub fn cell_hazard(&self, col: usize, q: usize) -> Option<CellHazard> {
+        self.hazards
+            .iter()
+            .find(|&&(c, r, _)| c == col && r == q)
+            .map(|&(_, _, h)| h)
+    }
+
+    pub fn fixed_block_at(&self, col: usize, q: usize) -> Option<FixedBlock> {
+        self.fixed_blocks
+            .iter()
+            .copied()
+            .find(|b| b.col == col && q >= b.q_start && q <= b.q_end)
+    }
+
+    pub fn op_at(&self, col: usize, q: usize) -> Option<&PlacedOp> {
+        self.ops.iter().find(|o| o.col == col && o.touches_qubit(q))
+    }
+
+    pub fn user_placed_count(&self) -> usize {
+        self.ops.iter().filter(|o| !o.fixed).count()
+    }
+
+    pub fn circuit_depth(&self) -> usize {
+        let mut used_cols = BTreeSet::new();
+        for o in &self.ops {
+            used_cols.insert(o.col);
+        }
+        for b in &self.fixed_blocks {
+            used_cols.insert(b.col);
+        }
+        used_cols.len()
+    }
+
+    fn push_undo(&mut self) {
+        self.write_board_to_sandbox_bp();
+        if self.undo_stack.len() >= MAX_UNDO {
+            self.undo_stack.remove(0);
+        }
+        self.undo_stack.push(UndoSnapshot {
+            ops: self.ops.clone(),
+            inventory: self.inventory.clone(),
+            sandbox_bp: self.sandbox_bp.clone(),
+        });
+        self.redo_stack.clear();
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo_stack.is_empty()
+    }
+
+    pub fn undo(&mut self) {
+        let Some(snap) = self.undo_stack.pop() else {
+            return;
+        };
+        self.write_board_to_sandbox_bp();
+        self.redo_stack.push(UndoSnapshot {
+            ops: self.ops.clone(),
+            inventory: self.inventory.clone(),
+            sandbox_bp: self.sandbox_bp.clone(),
+        });
+        self.ops = snap.ops;
+        self.inventory = snap.inventory;
+        if self.sandbox_mode {
+            self.sandbox_bp = snap.sandbox_bp;
+            self.sync_sandbox_from_bp();
+        } else {
+            self.reset_pulse_state();
+        }
+        self.pending_sfx.push(SfxEvent::Select);
+    }
+
+    pub fn redo(&mut self) {
+        let Some(snap) = self.redo_stack.pop() else {
+            return;
+        };
+        self.write_board_to_sandbox_bp();
+        self.undo_stack.push(UndoSnapshot {
+            ops: self.ops.clone(),
+            inventory: self.inventory.clone(),
+            sandbox_bp: self.sandbox_bp.clone(),
+        });
+        self.ops = snap.ops;
+        self.inventory = snap.inventory;
+        if self.sandbox_mode {
+            self.sandbox_bp = snap.sandbox_bp;
+            self.sync_sandbox_from_bp();
+        } else {
+            self.reset_pulse_state();
+        }
+        self.pending_sfx.push(SfxEvent::Select);
+    }
+
+    pub fn cancel_pending(&mut self) {
+        self.pending_col = None;
+        self.pending_qubits.clear();
+    }
+
+    /// Primary click on `(col, q)` on the QPU chip.
+    pub fn click_cell(&mut self, col: usize, q: usize) {
+        if col >= self.num_cols || q >= self.num_qubits {
+            return;
+        }
+        if self.erase_mode {
+            self.remove_at(col, q);
+            return;
+        }
+
+        if self.sandbox_mode && !self.challenge_mode {
+            match self.sandbox_tool {
+                SandboxTool::CycleInit => {
+                    self.push_undo();
+                    self.init_states[q] = self.init_states[q].cycle_next();
+                    self.write_board_to_sandbox_bp();
+                    self.reset_pulse_state();
+                    self.pending_sfx.push(SfxEvent::Select);
+                    return;
+                }
+                SandboxTool::ToggleCoupler => {
+                    if q + 1 < self.num_qubits {
+                        self.push_undo();
+                        self.restricted_topology = true;
+                        if let Some(pos) = self
+                            .couplers
+                            .iter()
+                            .position(|&(a, b)| (a == q && b == q + 1) || (a == q + 1 && b == q))
+                        {
+                            self.couplers.remove(pos);
+                        } else {
+                            self.couplers.push((q, q + 1));
+                        }
+                        self.write_board_to_sandbox_bp();
+                        self.reset_pulse_state();
+                        self.pending_sfx.push(SfxEvent::Select);
+                    }
+                    return;
+                }
+                SandboxTool::Hazard(haz) => {
+                    self.push_undo();
+                    if let Some(pos) = self.hazards.iter().position(|&(c, r, _)| c == col && r == q) {
+                        self.hazards.remove(pos);
+                    } else {
+                        self.hazards.push((col, q, haz));
+                    }
+                    self.write_board_to_sandbox_bp();
+                    self.reset_pulse_state();
+                    self.pending_sfx.push(SfxEvent::Place);
+                    return;
+                }
+                SandboxTool::Gate(kind) => {
+                    self.try_place_gate(col, q, kind, true);
+                    return;
+                }
+            }
+        }
+
+        let Some(kind) = self.selected else {
+            return;
+        };
+        self.try_place_gate(col, q, kind, false);
+    }
+
+    fn try_place_gate(&mut self, col: usize, q: usize, kind: Placeable, unlimited: bool) {
+        if !unlimited && self.inventory.get(&kind).copied().unwrap_or(0) == 0 {
+            self.status_msg = format!("No {} remaining in inventory!", kind.name());
+            self.status_color = ACCENT_AMBER;
+            self.pending_sfx.push(SfxEvent::Fail);
+            return;
+        }
+        let is_classical_ctrl_click =
+            matches!(kind, Placeable::CxFeed | Placeable::CzFeed) && self.pending_qubits.is_empty();
+        if (!is_classical_ctrl_click && self.cell_hazard(col, q) == Some(CellHazard::OfflineSlot))
+            || self.fixed_block_at(col, q).is_some()
+        {
+            self.status_msg = "That QPU cell is cryo-clamped or occupied by a locked block!".into();
+            self.status_color = ACCENT_RED;
+            self.pending_sfx.push(SfxEvent::Fail);
+            return;
+        }
+        if let Some(existing) = self.op_at(col, q) {
+            if existing.fixed {
+                self.status_msg = "Cannot overwrite a fixed hardware gate!".into();
+                self.status_color = ACCENT_RED;
+                self.pending_sfx.push(SfxEvent::Fail);
+                return;
+            }
+        }
+
+        let arity = kind.arity();
+        if arity == 1 {
+            self.cancel_pending();
+            self.commit_op(PlacedOp::single(col, kind, q, false), unlimited);
+            return;
+        }
+
+        // Multi-qubit anchor sequence: snap column to first click so users don't miss the column!
+        let target_col = self.pending_col.unwrap_or(col);
+        if (!is_classical_ctrl_click && self.cell_hazard(target_col, q) == Some(CellHazard::OfflineSlot))
+            || self.fixed_block_at(target_col, q).is_some()
+            || self.op_at(target_col, q).is_some_and(|o| o.fixed)
+        {
+            self.status_msg = "Target rail is clamped or locked in that column!".into();
+            self.status_color = ACCENT_RED;
+            self.cancel_pending();
+            self.pending_sfx.push(SfxEvent::Fail);
+            return;
+        }
+
+        if self.pending_qubits.contains(&q) {
+            // Clicking the same anchor rail cancels the pending selection
+            self.cancel_pending();
+            self.pending_sfx.push(SfxEvent::Select);
+            return;
+        }
+
+        self.pending_col = Some(target_col);
+        self.pending_qubits.push(q);
+
+        if self.pending_qubits.len() < arity {
+            let step = self.pending_qubits.len() + 1;
+            self.status_msg = format!(
+                "{}: Anchor {} locked on q[{}] — click rail {} to complete (ESC to cancel).",
+                kind.name(),
+                self.pending_qubits.len(),
+                q,
+                step
+            );
+            self.status_color = kind.color();
+            self.pending_sfx.push(SfxEvent::Select);
+            return;
+        }
+
+        let qs = self.pending_qubits.clone();
+        self.cancel_pending();
+
+        if arity == 2 {
+            if kind.requires_coupler() && !self.is_coupled(qs[0], qs[1]) {
+                self.status_msg = format!(
+                    "No physical coupler between q[{}] and q[{}]! Route across coupled neighbors with SWAP.",
+                    qs[0], qs[1]
+                );
+                self.status_color = ACCENT_RED;
+                self.pending_sfx.push(SfxEvent::Fail);
+                return;
+            }
+            self.commit_op(PlacedOp::two(target_col, kind, qs[0], qs[1], false), unlimited);
+        } else {
+            self.commit_op(
+                PlacedOp::three(target_col, kind, qs[0], qs[1], qs[2], false),
+                unlimited,
+            );
+        }
+    }
+
+    pub fn commit_op(&mut self, op: PlacedOp, unlimited: bool) {
+        self.push_undo();
+        // Refund & remove any non-fixed ops in `op.col` overlapping `op.active_qubits()`
+        let mut idx = 0;
+        while idx < self.ops.len() {
+            let overlap = !self.ops[idx].fixed
+                && self.ops[idx].col == op.col
+                && self.ops[idx]
+                    .active_qubits()
+                    .iter()
+                    .any(|&rq| op.touches_qubit(rq));
+            if overlap {
+                let removed = self.ops.remove(idx);
+                if !unlimited {
+                    *self.inventory.entry(removed.kind).or_insert(0) += 1;
+                }
+            } else {
+                idx += 1;
+            }
+        }
+
+        if !unlimited {
+            if let Some(cnt) = self.inventory.get_mut(&op.kind) {
+                *cnt = cnt.saturating_sub(1);
+            }
+        }
+        self.ops.push(op);
+
+        // Auto-expand Sandbox columns when placing on the rightmost column
+        if self.sandbox_mode && !self.challenge_mode && op.col + 1 >= self.num_cols && self.num_cols < MAX_COLS {
+            self.num_cols += 2;
+        }
+
+        // Auto-advance selection if current campaign item hit 0
+        if !unlimited && self.inventory.get(&op.kind).copied().unwrap_or(0) == 0 {
+            if let Some(next) = self
+                .active_components()
+                .into_iter()
+                .find(|p| self.inventory.get(p).copied().unwrap_or(0) > 0)
+            {
+                self.selected = Some(next);
+            }
+        }
+
+        self.write_board_to_sandbox_bp();
+        self.reset_pulse_state();
+        self.pending_sfx.push(SfxEvent::Place);
+    }
+
+    pub fn remove_at(&mut self, col: usize, q: usize) {
+        self.cancel_pending();
+        if let Some(pos) = self
+            .ops
+            .iter()
+            .position(|o| !o.fixed && o.col == col && o.touches_qubit(q))
+        {
+            self.push_undo();
+            let removed = self.ops.remove(pos);
+            if !self.sandbox_mode || self.challenge_mode {
+                *self.inventory.entry(removed.kind).or_insert(0) += 1;
+                if self.selected.is_none() {
+                    self.selected = Some(removed.kind);
+                }
+            }
+            self.write_board_to_sandbox_bp();
+            self.reset_pulse_state();
+            self.pending_sfx.push(SfxEvent::Remove);
+            return;
+        }
+        if self.sandbox_mode && !self.challenge_mode {
+            if let Some(pos) = self.hazards.iter().position(|&(c, r, _)| c == col && r == q) {
+                self.push_undo();
+                self.hazards.remove(pos);
+                self.write_board_to_sandbox_bp();
+                self.reset_pulse_state();
+                self.pending_sfx.push(SfxEvent::Remove);
+            }
+        }
+    }
+
+    pub fn reset_pulse_state(&mut self) {
+        self.sim_active = false;
+        self.paused = false;
+        self.sim_state = SimState::Ready;
+        self.pulse_frame = 0;
+        self.pulse_col_applied = None;
+        self.live_reg = QuantumRegister::from_inits(&self.init_states, 4);
+        self.recompute_preview();
+    }
+
+    /// Executes column `col` onto `reg`, optionally spawning visual FX & audio events.
+    fn execute_column_on(&mut self, col: usize, reg: &mut QuantumRegister, fault_case: usize, emit_fx: bool) {
+        let blocks: Vec<FixedBlock> = self
+            .fixed_blocks
+            .iter()
+            .copied()
+            .filter(|b| b.col == col)
+            .collect();
+        for blk in &blocks {
+            reg.apply_fixed_block(blk, fault_case);
+            if emit_fx {
+                let mid_q = (blk.q_start + blk.q_end) as f32 * 0.5;
+                self.spawn_burst(col as f32, mid_q, ACCENT_PURPLE, 12);
+                self.pending_sfx.push(SfxEvent::Oracle);
+            }
+        }
+
+        let mut col_ops: Vec<PlacedOp> = self.ops.iter().copied().filter(|o| o.col == col).collect();
+        col_ops.sort_by_key(|o| o.qubits[0]);
+        for op in &col_ops {
+            reg.apply_placed_op(op);
+            if emit_fx {
+                let col_fx = op.kind.color();
+                self.spawn_burst(col as f32, op.qubits[0] as f32, col_fx, 8);
+                let sfx = match op.kind {
+                    Placeable::Cnot | Placeable::Cz | Placeable::Ccx => SfxEvent::Entangle,
+                    Placeable::S
+                    | Placeable::Sdg
+                    | Placeable::T
+                    | Placeable::Tdg
+                    | Placeable::Z
+                    | Placeable::Cp90
+                    | Placeable::CpM90
+                    | Placeable::Cp45
+                    | Placeable::CpM45 => SfxEvent::Phase,
+                    Placeable::Swap | Placeable::Cswap => SfxEvent::Swap,
+                    Placeable::Echo | Placeable::Drag | Placeable::Isol => SfxEvent::Echo,
+                    Placeable::Mcm | Placeable::CxFeed | Placeable::CzFeed => SfxEvent::Readout,
+                    _ => SfxEvent::Gate1Q,
+                };
+                self.pending_sfx.push(sfx);
+            }
+        }
+
+        let col_hazards: Vec<(usize, CellHazard)> = self
+            .hazards
+            .iter()
+            .filter(|&&(c, _, _)| c == col)
+            .map(|&(_, q, h)| (q, h))
+            .collect();
+        for (q, haz) in col_hazards {
+            let has_gate = col_ops.iter().any(|o| o.touches_qubit(q) && o.kind != Placeable::Z);
+            reg.apply_hazard(q, haz, has_gate);
+            if emit_fx && haz != CellHazard::OfflineSlot {
+                self.spawn_burst(col as f32, q as f32, haz.color(), 6);
+                self.pending_sfx.push(SfxEvent::Hazard);
+            }
+        }
+
+        let idle_loss = if self.sandbox_mode || self.challenge_mode {
+            0.0
+        } else {
+            self.current_level().idle_t1_loss
+        };
+        if idle_loss > 0.0 && (!col_ops.is_empty() || !blocks.is_empty()) {
+            reg.coherence *= (1.0 - idle_loss).max(0.0);
+        }
+    }
+
+    fn spawn_burst(&mut self, col_f: f32, q_f: f32, color: Color32, count: usize) {
+        self.shockwaves.push(Shockwave {
+            col: col_f,
+            q: q_f,
+            radius: 6.0,
+            alpha: 0.9,
+            color,
+        });
+        for i in 0..count {
+            let ang = (i as f32 / count as f32) * std::f32::consts::TAU;
+            self.particles.push(Particle {
+                x: col_f,
+                y: q_f,
+                vx: ang.cos() * 1.4,
+                vy: ang.sin() * 1.4,
+                life: 1.0,
+                color,
+            });
+        }
+    }
+
+    /// Recomputes full end-to-end preview register, per-column fidelity trace, and shot histogram.
+    pub fn recompute_preview(&mut self) {
+        let mut reg = QuantumRegister::from_inits(&self.init_states, 4);
+        let target = self.active_target();
+        let mut f_trace = Vec::with_capacity(self.num_cols + 1);
+        let mut c_trace = Vec::with_capacity(self.num_cols + 1);
+
+        f_trace.push(self.instant_metric_for_reg(&reg, &target) as f32);
+        c_trace.push(reg.coherence as f32);
+
+        for c in 0..self.num_cols {
+            self.execute_column_on(c, &mut reg, 0, false);
+            f_trace.push(self.instant_metric_for_reg(&reg, &target) as f32);
+            c_trace.push(reg.coherence as f32);
+        }
+
+        let (s_val, _) = compute_chsh_s(&reg);
+        self.last_chsh_s = s_val;
+        self.sampled_shots = reg.sample_shots(1024, self.sample_seed);
+        self.preview_reg = reg;
+        self.fidelity_trace = f_trace;
+        self.coherence_trace = c_trace;
+    }
+
+    /// Active quantum register to display in scopes & Bloch array.
+    pub fn displayed_register(&self) -> &QuantumRegister {
+        if self.sim_active || self.sim_state == SimState::Success || self.sim_state == SimState::Failed {
+            &self.live_reg
+        } else if self.align_preview {
+            &self.preview_reg
+        } else {
+            &self.live_reg
+        }
+    }
+
+    pub fn resample_1024_shots(&mut self) {
+        self.sample_seed = self.sample_seed.wrapping_add(7919);
+        let reg = self.displayed_register().clone();
+        self.sampled_shots = reg.sample_shots(1024, self.sample_seed);
+        self.pending_sfx.push(SfxEvent::Select);
+    }
+
+    pub fn export_current_qasm(&self) -> String {
+        let title = if self.sandbox_mode {
+            &self.sandbox_bp.name
+        } else if self.challenge_mode {
+            &self.challenge_title
+        } else {
+            self.current_level().title
+        };
+        export_openqasm3(
+            title,
+            self.num_qubits,
+            self.num_cols,
+            &self.init_states,
+            &self.ops,
+            &self.fixed_blocks,
+        )
+    }
+
+    pub fn fire_pulse(&mut self) {
+        self.cancel_pending();
+        self.sim_active = true;
+        self.paused = false;
+        self.sim_state = SimState::Running;
+        self.pulse_frame = 0;
+        self.pulse_col_applied = None;
+        self.live_reg = QuantumRegister::from_inits(&self.init_states, 4);
+        self.pending_sfx.push(SfxEvent::Fire);
+    }
+
+    /// Advances exactly one `+10ns` column while paused (auto-starts paused if Ready!).
+    pub fn step_one_column(&mut self) {
+        self.cancel_pending();
+        if !self.sim_active {
+            self.sim_active = true;
+            self.paused = true;
+            self.sim_state = SimState::Running;
+            self.pulse_frame = 0;
+            self.pulse_col_applied = None;
+            self.live_reg = QuantumRegister::from_inits(&self.init_states, 4);
+        }
+        self.paused = true;
+        let next_col = match self.pulse_col_applied {
+            None => 0,
+            Some(c) => c + 1,
+        };
+        if next_col < self.num_cols {
+            self.pulse_frame = (next_col as u32) * FRAMES_PER_COL + FRAMES_PER_COL / 2;
+            let mut reg = self.live_reg.clone();
+            self.execute_column_on(next_col, &mut reg, 0, true);
+            self.live_reg = reg;
+            self.pulse_col_applied = Some(next_col);
+            self.status_msg = format!(
+                "STEP T+{:03}ns (Col {}): |psi> = {}",
+                (next_col + 1) * 10,
+                next_col,
+                self.live_reg.format_ket_string(4)
+            );
+            self.status_color = ACCENT_CYAN;
+        } else {
+            self.finish_and_verify();
+        }
+    }
+
+    pub fn step_frame(&mut self) {
+        // Animate particles & shockwaves even while paused
+        for p in &mut self.particles {
+            p.x += p.vx * 0.04;
+            p.y += p.vy * 0.04;
+            p.life -= 0.045;
+        }
+        self.particles.retain(|p| p.life > 0.0);
+        for sw in &mut self.shockwaves {
+            sw.radius += 1.9;
+            sw.alpha -= 0.045;
+        }
+        self.shockwaves.retain(|sw| sw.alpha > 0.0);
+
+        if !self.sim_active || self.paused {
+            return;
+        }
+
+        let col = (self.pulse_frame / FRAMES_PER_COL) as usize;
+        let sub = self.pulse_frame % FRAMES_PER_COL;
+        if col < self.num_cols && sub == FRAMES_PER_COL / 2 && self.pulse_col_applied != Some(col) {
+            let mut reg = self.live_reg.clone();
+            self.execute_column_on(col, &mut reg, 0, true);
+            self.live_reg = reg;
+            self.pulse_col_applied = Some(col);
+        }
+
+        self.pulse_frame += 1;
+        if self.pulse_frame >= (self.num_cols as u32) * FRAMES_PER_COL + 4 {
+            self.finish_and_verify();
+        }
+    }
+
+    /// Current pulse wavefront X position in column units `[0.0 .. num_cols]`.
+    pub fn wavefront_col_pos(&self) -> Option<f32> {
+        if !self.sim_active {
+            return None;
+        }
+        Some((self.pulse_frame as f32) / (FRAMES_PER_COL as f32))
+    }
+
+    fn instant_metric_for_reg(&self, reg: &QuantumRegister, target: &TargetSpec) -> f64 {
+        match target {
+            TargetSpec::FullState { terms, .. } => reg.fidelity_with_full_state(terms),
+            TargetSpec::SingleQubitState { qubit, alpha, beta, .. } => reg.fidelity_with_single_qubit(
+                *qubit,
+                Complex::new(alpha.0, alpha.1),
+                Complex::new(beta.0, beta.1),
+            ),
+            TargetSpec::BasisProbability {
+                measured_qubits,
+                target_bits,
+                ..
+            } => reg.subregister_probability(measured_qubits, *target_bits),
+            TargetSpec::ChannelTransfer { dst_qubit, .. } => {
+                let ref_reg = QuantumRegister::from_inits(&[InitState::ProbePsi], 4);
+                let ref_amps = ref_reg.representative_amplitudes();
+                reg.fidelity_with_single_qubit(*dst_qubit, ref_amps[0], ref_amps[1])
+            }
+            TargetSpec::ChshGame { .. } => compute_chsh_s(reg).1,
+            TargetSpec::ShorPeriod4Spectrum { counting_qubits, .. } => {
+                let mut even_p = 0.0;
+                for k in [0usize, 2, 4, 6] {
+                    even_p += reg.subregister_probability(counting_qubits, k);
+                }
+                even_p
+            }
+            TargetSpec::SwapTest { ancilla_qubit, .. } => {
+                reg.subregister_probability(&[*ancilla_qubit], 0)
+            }
+            TargetSpec::Sandbox => reg.coherence,
+        }
+    }
+
+    /// Runs complete mathematical & fault-branch verification of the active bench!
+    pub fn evaluate_solution(&mut self) -> (bool, f64, String) {
+        let target = self.active_target();
+        match target {
+            TargetSpec::Sandbox => {
+                let ket = self.live_reg.format_ket_string(4);
+                (true, self.live_reg.coherence, format!("Sandbox Pulse Complete: {ket}"))
+            }
+            TargetSpec::FullState {
+                terms, min_fidelity, ..
+            } => {
+                let fid = self.live_reg.fidelity_with_full_state(&terms);
+                let ok = fid >= min_fidelity;
+                let msg = if ok {
+                    format!("VERIFIED! Target statevector fidelity {:.1}% (>= {:.0}%).", fid * 100.0, min_fidelity * 100.0)
+                } else if self.live_reg.coherence < 0.90 {
+                    format!(
+                        "DECOHERED ({:.1}% fidelity, {:.0}% hardware coherence) — check T2* / DRAG / Crosstalk shields!",
+                        fid * 100.0,
+                        self.live_reg.coherence * 100.0
+                    )
+                } else {
+                    format!(
+                        "State mismatch: target fidelity {:.1}% (need >= {:.0}%). Inspect phase & probabilities below!",
+                        fid * 100.0,
+                        min_fidelity * 100.0
+                    )
+                };
+                (ok, fid, msg)
+            }
+            TargetSpec::SingleQubitState {
+                qubit,
+                alpha,
+                beta,
+                min_fidelity,
+                ..
+            } => {
+                let fid = self.live_reg.fidelity_with_single_qubit(
+                    qubit,
+                    Complex::new(alpha.0, alpha.1),
+                    Complex::new(beta.0, beta.1),
+                );
+                let ok = fid >= min_fidelity;
+                (
+                    ok,
+                    fid,
+                    format!("Rail q[{qubit}] fidelity: {:.1}% (need >= {:.0}%).", fid * 100.0, min_fidelity * 100.0),
+                )
+            }
+            TargetSpec::BasisProbability {
+                measured_qubits,
+                target_bits,
+                min_prob,
+                ..
+            } => {
+                let prob = self.live_reg.subregister_probability(&measured_qubits, target_bits);
+                let ok = prob >= min_prob;
+                let width = measured_qubits.len();
+                let msg = if ok {
+                    format!(
+                        "ALGORITHM VERIFIED! Target |{:0width$b}> measured with {:.1}% certainty!",
+                        target_bits,
+                        prob * 100.0
+                    )
+                } else {
+                    format!(
+                        "Readout probability on |{:0width$b}> is {:.1}% (need >= {:.0}%).",
+                        target_bits,
+                        prob * 100.0,
+                        min_prob * 100.0
+                    )
+                };
+                (ok, prob, msg)
+            }
+            TargetSpec::ChannelTransfer {
+                src_qubit,
+                dst_qubit,
+                min_fidelity,
+                ..
+            } => {
+                let has_qec_fault = self.fixed_blocks.iter().any(|b| {
+                    matches!(
+                        b.kind,
+                        FixedBlockKind::BitFlipFault3Q | FixedBlockKind::PhaseFlipFault3Q
+                    )
+                });
+                let fault_cases = if has_qec_fault { 4 } else { 1 };
+                let mut worst_fid = 1.0_f64;
+                let mut worst_desc = String::new();
+
+                for probe in 0..4 {
+                    let ref_reg = QuantumRegister::from_inits(&[InitState::ProbePsi], probe);
+                    let ref_amps = ref_reg.representative_amplitudes();
+
+                    for f_case in 0..fault_cases {
+                        let mut test_inits = self.init_states.clone();
+                        if src_qubit < test_inits.len() {
+                            test_inits[src_qubit] = InitState::ProbePsi;
+                        }
+                        let mut reg = QuantumRegister::from_inits(&test_inits, probe);
+                        for c in 0..self.num_cols {
+                            self.execute_column_on(c, &mut reg, f_case, false);
+                        }
+                        let fid = reg.fidelity_with_single_qubit(dst_qubit, ref_amps[0], ref_amps[1]);
+                        if fid < worst_fid {
+                            worst_fid = fid;
+                            let p_name = ["|0>", "|1>", "|+>", "|+i>"][probe];
+                            let f_name = ["No-Fault", "Fault q[0]", "Fault q[1]", "Fault q[2]"][f_case];
+                            worst_desc = format!("probe {p_name} ({f_name})");
+                        }
+                    }
+                }
+                let ok = worst_fid >= min_fidelity;
+                let msg = if ok {
+                    if has_qec_fault {
+                        format!(
+                            "FAULT-TOLERANT QEC VERIFIED! Worst-case fidelity {:.1}% across all 16 probe x fault trajectories!",
+                            worst_fid * 100.0
+                        )
+                    } else {
+                        format!(
+                            "QUANTUM CHANNEL VERIFIED! Worst-case tomographic fidelity {:.1}% on q[{dst_qubit}]!",
+                            worst_fid * 100.0
+                        )
+                    }
+                } else {
+                    format!(
+                        "Tomographic sweep failed on {worst_desc}: {:.1}% fidelity (need >= {:.0}%).",
+                        worst_fid * 100.0,
+                        min_fidelity * 100.0
+                    )
+                };
+                (ok, worst_fid, msg)
+            }
+            TargetSpec::ChshGame { min_win_prob, .. } => {
+                let (s_val, win_p) = compute_chsh_s(&self.live_reg);
+                self.last_chsh_s = s_val;
+                let ok = win_p >= min_win_prob;
+                let msg = if ok {
+                    format!(
+                        "BELL INEQUALITY VIOLATED! CHSH S = {s_val:.3} > 2.00  |  Win Rate {:.1}% (Classical max 75.0%)!",
+                        win_p * 100.0
+                    )
+                } else {
+                    format!(
+                        "CHSH S = {s_val:.3} (Win Rate {:.1}%) — need >= {:.0}%! Entangle (q0,q1) AND tilt q1 by 45 deg!",
+                        win_p * 100.0,
+                        min_win_prob * 100.0
+                    )
+                };
+                (ok, win_p, msg)
+            }
+            TargetSpec::ShorPeriod4Spectrum {
+                counting_qubits,
+                min_prob,
+                ..
+            } => {
+                let mut even_p = 0.0;
+                for k in [0usize, 2, 4, 6] {
+                    even_p += self.live_reg.subregister_probability(&counting_qubits, k);
+                }
+                let ok = even_p >= min_prob;
+                (
+                    ok,
+                    even_p,
+                    format!("Shor harmonic support: {:.1}%.", even_p * 100.0),
+                )
+            }
+            TargetSpec::SwapTest { ancilla_qubit, .. } => {
+                // Run A: Identical states |+>|+> -> require P(ancilla == 0) >= 0.99
+                let mut reg_same = QuantumRegister::from_inits(
+                    &[InitState::Zero, InitState::Plus, InitState::Plus],
+                    0,
+                );
+                for c in 0..self.num_cols {
+                    self.execute_column_on(c, &mut reg_same, 0, false);
+                }
+                let p0_same = reg_same.subregister_probability(&[ancilla_qubit], 0);
+
+                // Run B: Orthogonal states |0>|1> -> require 0.45 <= P(ancilla == 0) <= 0.55
+                let mut reg_orth = QuantumRegister::from_inits(
+                    &[InitState::Zero, InitState::Zero, InitState::One],
+                    0,
+                );
+                for c in 0..self.num_cols {
+                    self.execute_column_on(c, &mut reg_orth, 0, false);
+                }
+                let p0_orth = reg_orth.subregister_probability(&[ancilla_qubit], 0);
+
+                // Run C: Also verify states weren't trivially destroyed when identical (|0>|0> stays |0>|0>)
+                let mut reg_zz = QuantumRegister::from_inits(
+                    &[InitState::Zero, InitState::Zero, InitState::Zero],
+                    0,
+                );
+                for c in 0..self.num_cols {
+                    self.execute_column_on(c, &mut reg_zz, 0, false);
+                }
+                let p0_zz = reg_zz.subregister_probability(&[ancilla_qubit], 0);
+
+                let orth_ok = (0.45..=0.55).contains(&p0_orth);
+                let ok = p0_same >= 0.99 && p0_zz >= 0.99 && orth_ok;
+                let score = if ok { 1.0 } else { p0_same * (1.0 - (p0_orth - 0.5).abs()) };
+                let msg = if ok {
+                    format!(
+                        "SWAP TEST VERIFIED! Identical P(0) = {:.0}%, Orthogonal P(0) = {:.1}%!",
+                        p0_same * 100.0,
+                        p0_orth * 100.0
+                    )
+                } else {
+                    format!(
+                        "SWAP Test incomplete: Identical P(0)={:.0}% (need 100%), Orthogonal P(0)={:.0}% (need 50%).",
+                        p0_same * 100.0,
+                        p0_orth * 100.0
+                    )
+                };
+                (ok, score, msg)
+            }
+        }
+    }
+
+    fn finish_and_verify(&mut self) {
+        self.sim_active = false;
+        self.paused = false;
+        let (ok, metric, msg) = self.evaluate_solution();
+        self.last_fidelity = metric;
+        self.sampled_shots = self.live_reg.sample_shots(1024, self.sample_seed);
+
+        if self.sandbox_mode && !self.challenge_mode {
+            self.sim_state = SimState::Success;
+            self.status_msg = msg;
+            self.status_color = ACCENT_GREEN;
+            self.pending_sfx.push(SfxEvent::Success);
+            return;
+        }
+
+        if ok {
+            self.sim_state = SimState::Success;
+            let stars = self.compute_current_stars();
+            if !self.challenge_mode {
+                self.completed_levels.insert(self.level_idx);
+                let prev = self.level_stars.get(&self.level_idx).copied().unwrap_or(0);
+                if stars > prev {
+                    self.level_stars.insert(self.level_idx, stars);
+                }
+                self.level_complete = true;
+            }
+            self.status_msg = format!(
+                "{}  [{}* PAR: {} gates used]",
+                msg,
+                stars,
+                self.user_placed_count()
+            );
+            self.status_color = ACCENT_GREEN;
+            self.pending_sfx.push(if stars == 3 {
+                SfxEvent::ThreeStar
+            } else {
+                SfxEvent::Success
+            });
+        } else {
+            self.sim_state = SimState::Failed;
+            self.status_msg = msg;
+            self.status_color = ACCENT_RED;
+            self.pending_sfx.push(SfxEvent::Fail);
+        }
+    }
+
+    pub fn compute_current_stars(&self) -> u8 {
+        let used = self.user_placed_count();
+        let (par_g, par_d) = if self.challenge_mode {
+            (self.challenge_par, self.challenge_par + 2)
+        } else {
+            let l = self.current_level();
+            (l.par_gates, l.par_depth)
+        };
+        if used <= par_g && self.circuit_depth() <= par_d + 2 {
+            3
+        } else if used <= par_g + 2 {
+            2
+        } else {
+            1
+        }
+    }
+
+    pub fn total_stars(&self) -> u32 {
+        self.level_stars.values().map(|&s| s as u32).sum()
+    }
+
+    pub fn generate_lab_report_markdown(&self) -> String {
+        let mut md = String::with_capacity(2048);
+        md.push_str("# QC Bench — Quantum Computing Lab Report\n\n");
+        if !self.cert_student_name.trim().is_empty() {
+            md.push_str(&format!("* **Researcher:** {}\n", self.cert_student_name.trim()));
+        }
+        md.push_str(&format!(
+            "* **Completed Labs:** {} / {}\n* **Total Efficiency Stars:** {} / {}\n",
+            self.completed_levels.len(),
+            self.levels.len(),
+            self.total_stars(),
+            self.levels.len() * 3
+        ));
+        if self.completed_levels.len() == self.levels.len() {
+            md.push_str(&format!(
+                "* **Verification Certificate Code:** `{}`\n",
+                self.certificate_verification_code()
+            ));
+        }
+        md.push_str("\n| Lab | Experiment | Status | Stars | Optimal Gate Par |\n");
+        md.push_str("| :--- | :--- | :--- | :--- | :--- |\n");
+        for (idx, lvl) in self.levels.iter().enumerate() {
+            let done = self.completed_levels.contains(&idx);
+            let st = if done { "VERIFIED" } else { "PENDING" };
+            let stars = self.level_stars.get(&idx).copied().unwrap_or(0);
+            let star_str = match stars {
+                3 => "*** (3/3)",
+                2 => "**  (2/3)",
+                1 => "*   (1/3)",
+                _ => "---",
+            };
+            md.push_str(&format!(
+                "| L{:02} | {} | {} | {} | {} |\n",
+                idx,
+                lvl.title,
+                st,
+                star_str,
+                lvl.par_gates
+            ));
+        }
+        md
+    }
+
+    pub fn certificate_verification_code(&self) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(b"QC-BENCH-CERT-V1:");
+        hasher.update(self.cert_student_name.trim().as_bytes());
+        hasher.update(format!(":{}:{}", self.completed_levels.len(), self.total_stars()).as_bytes());
+        let digest = hasher.finalize();
+        format!("QCB-{}", &hex_upper(&digest[..6]))
+    }
+}
+
+/// Computes exact CHSH parameter `S` and optimal game win rate `0.5 + S / 8.0` on rails `(0, 1)`.
+pub fn compute_chsh_s(reg: &QuantumRegister) -> (f64, f64) {
+    if reg.num_qubits < 2 {
+        return (2.0, 0.75);
+    }
+    // Evaluate E(A_x, B_y) = <psi | sigma_x^(0) (x) sigma_y^(1) | psi> where sigma_0 = Z, sigma_1 = X.
+    let exp_pauli = |ax_is_x: bool, by_is_x: bool| -> f64 {
+        let mut test = reg.clone();
+        if ax_is_x {
+            test.apply_h(0);
+        }
+        if by_is_x {
+            test.apply_h(1);
+        }
+        let m0 = test.bit_mask(0);
+        let m1 = test.bit_mask(1);
+        let dim = 1usize << test.num_qubits;
+        let mut e = 0.0;
+        for br in &test.branches {
+            for (i, &amp) in br.amps.iter().enumerate().take(dim) {
+                let b0 = (i & m0) != 0;
+                let b1 = (i & m1) != 0;
+                let parity_sign = if b0 ^ b1 { -1.0 } else { 1.0 };
+                e += br.weight * parity_sign * amp.norm_sqr();
+            }
+        }
+        e * reg.coherence
+    };
+
+    let e00 = exp_pauli(false, false);
+    let e01 = exp_pauli(false, true);
+    let e10 = exp_pauli(true, false);
+    let e11 = exp_pauli(true, true);
+
+    let s = [
+        (e00 + e01 + e10 - e11).abs(),
+        (e00 + e01 - e10 + e11).abs(),
+        (e00 - e01 + e10 + e11).abs(),
+        (-e00 + e01 + e10 + e11).abs(),
+    ]
+    .into_iter()
+    .fold(0.0_f64, f64::max);
+
+    let win_prob = (0.5 + s / 8.0).clamp(0.0, 1.0);
+    (s, win_prob)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_to_completion(sim: &mut ChipSim) {
+        sim.fire_pulse();
+        for _ in 0..((sim.num_cols as u32 + 2) * FRAMES_PER_COL) {
+            sim.step_frame();
+            if !sim.sim_active {
+                break;
+            }
+        }
+        assert!(!sim.sim_active);
+    }
+
+    fn place_1q(sim: &mut ChipSim, col: usize, kind: Placeable, q: usize) {
+        sim.selected = Some(kind);
+        sim.click_cell(col, q);
+    }
+
+    fn place_2q(sim: &mut ChipSim, col: usize, kind: Placeable, q0: usize, q1: usize) {
+        sim.selected = Some(kind);
+        sim.click_cell(col, q0);
+        sim.click_cell(col, q1);
+    }
+
+    fn place_3q(sim: &mut ChipSim, col: usize, kind: Placeable, q0: usize, q1: usize, q2: usize) {
+        sim.selected = Some(kind);
+        sim.click_cell(col, q0);
+        sim.click_cell(col, q1);
+        sim.click_cell(col, q2);
+    }
+
+    #[test]
+    fn all_25_campaign_labs_fail_empty_and_pass_with_3_stars() {
+        let mut sim = ChipSim::new();
+        assert_eq!(sim.levels.len(), 25);
+
+        // Verify Lab 0 + Levels 1..24 ALL fail when fired empty (zero trivial auto-wins!)
+        for idx in 0..25 {
+            sim.load_level(idx);
+            run_to_completion(&mut sim);
+            assert_eq!(
+                sim.sim_state,
+                SimState::Failed,
+                "Lab {} ({}) should fail with no user gates placed!",
+                idx,
+                sim.levels[idx].title
+            );
+        }
+
+        // Lab 0: Quantum Symbols & First Steps (flip |1> back to |0> after fixed X at col 1)
+        sim.load_level(0);
+        place_1q(&mut sim, 3, Placeable::X, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "Lab 0: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&0], 3);
+
+        // L1..L24 (indices 1..=24)
+        // L1: Flipping a Quantum Bit
+        sim.load_level(1);
+        place_1q(&mut sim, 2, Placeable::X, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L1: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&1], 3);
+
+        // L2: Superposition
+        sim.load_level(2);
+        place_1q(&mut sim, 2, Placeable::H, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L2: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&2], 3);
+
+        // L3: H-Z-H Interferometer
+        sim.load_level(3);
+        place_1q(&mut sim, 3, Placeable::Z, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L3: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&3], 3);
+
+        // L4: Quarter-Turn Phase Algebra (|-i>)
+        sim.load_level(4);
+        place_1q(&mut sim, 1, Placeable::H, 0);
+        place_1q(&mut sim, 2, Placeable::T, 0);
+        place_1q(&mut sim, 3, Placeable::T, 0);
+        place_1q(&mut sim, 4, Placeable::Z, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L4: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&4], 3);
+
+        // L5: Flux Drift & Spin-Echo
+        sim.load_level(5);
+        place_1q(&mut sim, 1, Placeable::H, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Failed);
+        place_1q(&mut sim, 2, Placeable::Echo, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L5: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&5], 3);
+
+        // L6: Coherent Rabi Ladder
+        sim.load_level(6);
+        place_1q(&mut sim, 0, Placeable::Ry45, 0);
+        place_1q(&mut sim, 1, Placeable::Ry45, 0);
+        place_1q(&mut sim, 2, Placeable::Echo, 0);
+        place_1q(&mut sim, 5, Placeable::Ry45, 0);
+        place_1q(&mut sim, 6, Placeable::Ry45, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L6: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&6], 3);
+
+        // L7: Bell Pair |Phi+>
+        sim.load_level(7);
+        place_1q(&mut sim, 1, Placeable::H, 0);
+        place_2q(&mut sim, 3, Placeable::Cnot, 0, 1);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L7: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&7], 3);
+
+        // L8: Spin Singlet |Psi->
+        sim.load_level(8);
+        place_1q(&mut sim, 3, Placeable::X, 0);
+        place_1q(&mut sim, 4, Placeable::Z, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L8: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&8], 3);
+
+        // L9: Superdense Coding
+        sim.load_level(9);
+        place_1q(&mut sim, 2, Placeable::X, 0);
+        place_1q(&mut sim, 3, Placeable::Z, 0);
+        place_2q(&mut sim, 5, Placeable::Cnot, 0, 1);
+        place_1q(&mut sim, 6, Placeable::H, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L9: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&9], 3);
+
+        // L10: 3-Qubit GHZ
+        sim.load_level(10);
+        place_1q(&mut sim, 1, Placeable::H, 0);
+        place_2q(&mut sim, 2, Placeable::Cnot, 0, 1);
+        place_2q(&mut sim, 3, Placeable::Cnot, 1, 2);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L10: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&10], 3);
+
+        // L11: Quantum Circuit Teleportation
+        sim.load_level(11);
+        place_1q(&mut sim, 0, Placeable::H, 1);
+        place_2q(&mut sim, 1, Placeable::Cnot, 1, 2);
+        place_2q(&mut sim, 2, Placeable::Cnot, 0, 1);
+        place_1q(&mut sim, 3, Placeable::H, 0);
+        place_1q(&mut sim, 4, Placeable::Mcm, 0);
+        place_1q(&mut sim, 4, Placeable::Mcm, 1);
+        place_2q(&mut sim, 6, Placeable::CxFeed, 1, 2);
+        place_2q(&mut sim, 7, Placeable::CzFeed, 0, 2);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L11: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&11], 3);
+
+        // L12: CHSH Bell Game
+        sim.load_level(12);
+        place_1q(&mut sim, 1, Placeable::H, 0);
+        place_2q(&mut sim, 2, Placeable::Cnot, 0, 1);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Failed);
+        place_1q(&mut sim, 4, Placeable::Ry45, 1);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L12: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&12], 3);
+
+        // L13: Deutsch's Algorithm
+        sim.load_level(13);
+        place_1q(&mut sim, 1, Placeable::H, 0);
+        place_1q(&mut sim, 1, Placeable::H, 1);
+        place_1q(&mut sim, 5, Placeable::H, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L13: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&13], 3);
+
+        // L14: Bernstein-Vazirani
+        sim.load_level(14);
+        for q in 0..4 {
+            place_1q(&mut sim, 1, Placeable::H, q);
+        }
+        for q in 0..3 {
+            place_1q(&mut sim, 5, Placeable::H, q);
+        }
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L14: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&14], 3);
+
+        // L15: Grover's Search I (2-Qubit)
+        sim.load_level(15);
+        place_1q(&mut sim, 2, Placeable::H, 0);
+        place_1q(&mut sim, 2, Placeable::H, 1);
+        place_1q(&mut sim, 3, Placeable::X, 0);
+        place_1q(&mut sim, 3, Placeable::X, 1);
+        place_2q(&mut sim, 4, Placeable::Cz, 0, 1);
+        place_1q(&mut sim, 5, Placeable::X, 0);
+        place_1q(&mut sim, 5, Placeable::X, 1);
+        place_1q(&mut sim, 6, Placeable::H, 0);
+        place_1q(&mut sim, 6, Placeable::H, 1);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L15: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&15], 3);
+
+        // L16: Grover's Search II (3-Qubit)
+        sim.load_level(16);
+        for q in 0..3 {
+            place_1q(&mut sim, 10, Placeable::H, q);
+            place_1q(&mut sim, 11, Placeable::X, q);
+        }
+        place_1q(&mut sim, 12, Placeable::H, 2);
+        place_3q(&mut sim, 13, Placeable::Ccx, 0, 1, 2);
+        place_1q(&mut sim, 14, Placeable::H, 2);
+        for q in 0..3 {
+            place_1q(&mut sim, 15, Placeable::X, q);
+            place_1q(&mut sim, 16, Placeable::H, q);
+        }
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L16: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&16], 3);
+
+        // L17: 3-Qubit QFT
+        sim.load_level(17);
+        place_1q(&mut sim, 1, Placeable::H, 0);
+        place_2q(&mut sim, 2, Placeable::Cp90, 1, 0);
+        place_2q(&mut sim, 3, Placeable::Cp45, 2, 0);
+        place_1q(&mut sim, 4, Placeable::H, 1);
+        place_2q(&mut sim, 5, Placeable::Cp90, 2, 1);
+        place_1q(&mut sim, 6, Placeable::H, 2);
+        place_2q(&mut sim, 7, Placeable::Swap, 0, 2);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L17: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&17], 3);
+
+        // L18: Shor's Algorithm Core (Inverse QFT+)
+        sim.load_level(18);
+        place_2q(&mut sim, 2, Placeable::Swap, 0, 2);
+        place_1q(&mut sim, 3, Placeable::H, 2);
+        place_2q(&mut sim, 4, Placeable::CpM90, 2, 1);
+        place_1q(&mut sim, 5, Placeable::H, 1);
+        place_2q(&mut sim, 6, Placeable::CpM45, 2, 0);
+        place_1q(&mut sim, 8, Placeable::H, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Failed);
+        place_2q(&mut sim, 7, Placeable::CpM90, 1, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L18: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&18], 3);
+
+        // L19: Broken Couplers & SWAP Routing
+        sim.load_level(19);
+        place_2q(&mut sim, 1, Placeable::Cnot, 0, 2);
+        assert_eq!(sim.user_placed_count(), 0);
+        place_1q(&mut sim, 1, Placeable::H, 0);
+        place_2q(&mut sim, 2, Placeable::Swap, 0, 1);
+        place_2q(&mut sim, 3, Placeable::Cnot, 1, 2);
+        place_2q(&mut sim, 4, Placeable::Swap, 0, 1);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L19: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&19], 3);
+
+        // L20: Native Transmon Compilation (CZ + H)
+        sim.load_level(20);
+        place_1q(&mut sim, 0, Placeable::H, 1);
+        place_2q(&mut sim, 1, Placeable::Cz, 0, 1);
+        place_1q(&mut sim, 2, Placeable::H, 1);
+        place_1q(&mut sim, 2, Placeable::H, 0);
+        place_2q(&mut sim, 3, Placeable::Cz, 0, 1);
+        place_1q(&mut sim, 4, Placeable::H, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L20: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&20], 3);
+
+        // L21: Leakage & ZZ Crosstalk
+        sim.load_level(21);
+        place_1q(&mut sim, 2, Placeable::H, 0);
+        place_1q(&mut sim, 3, Placeable::Z, 0);
+        place_2q(&mut sim, 4, Placeable::Cnot, 0, 1);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Failed, "Unshielded ANHARM/ZZ must fail!");
+        place_1q(&mut sim, 0, Placeable::Drag, 0);
+        place_1q(&mut sim, 1, Placeable::Isol, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L21: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&21], 3);
+
+        // L22: Quantum SWAP Test
+        sim.load_level(22);
+        place_1q(&mut sim, 1, Placeable::H, 0);
+        place_3q(&mut sim, 3, Placeable::Cswap, 0, 1, 2);
+        place_1q(&mut sim, 5, Placeable::H, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L22: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&22], 3);
+
+        // L23: 3-Qubit Bit-Flip QEC Code
+        sim.load_level(23);
+        place_2q(&mut sim, 1, Placeable::Cnot, 0, 1);
+        place_2q(&mut sim, 2, Placeable::Cnot, 0, 2);
+        place_2q(&mut sim, 6, Placeable::Cnot, 0, 1);
+        place_2q(&mut sim, 7, Placeable::Cnot, 0, 2);
+        place_3q(&mut sim, 8, Placeable::Ccx, 1, 2, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L23: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&23], 3);
+
+        // L24: Phase-Flip Fault-Tolerant Finale
+        sim.load_level(24);
+        place_2q(&mut sim, 0, Placeable::Cnot, 0, 1);
+        place_2q(&mut sim, 1, Placeable::Cnot, 0, 2);
+        for q in 0..3 {
+            place_1q(&mut sim, 2, Placeable::H, q);
+        }
+        place_1q(&mut sim, 3, Placeable::Echo, 0);
+        for q in 0..3 {
+            place_1q(&mut sim, 8, Placeable::H, q);
+        }
+        place_2q(&mut sim, 9, Placeable::Cnot, 0, 1);
+        place_2q(&mut sim, 10, Placeable::Cnot, 0, 2);
+        place_3q(&mut sim, 11, Placeable::Ccx, 1, 2, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L24: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&24], 3);
+
+        assert_eq!(sim.completed_levels.len(), 25);
+        assert_eq!(sim.total_stars(), 75);
+    }
+
+    #[test]
+    fn blueprint_and_challenge_share_codec_roundtrip() {
+        let mut bp = SandboxBlueprint::default();
+        bp.challenge_goal = Some("Prepare |Phi+>".into());
+        bp.challenge_par = Some(2);
+        let frag = bp.to_share_fragment(true).expect("encode #challenge=");
+        assert!(frag.starts_with("#challenge="));
+        let (decoded, is_chal) = SandboxBlueprint::from_share_str(&frag).expect("decode #challenge=");
+        assert!(is_chal);
+        assert_eq!(decoded.name, bp.name);
+        assert_eq!(decoded.ops.len(), bp.ops.len());
+    }
+}
