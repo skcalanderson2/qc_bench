@@ -279,7 +279,7 @@ pub fn draw_modal_overlay(
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 ui.label(
-                                    RichText::new("UNITARY / CHANNEL OPERATOR")
+                                    RichText::new("MATH SHORTCUT (OPTIONAL)")
                                         .strong()
                                         .size(10.0)
                                         .color(TEXT_MUTED),
@@ -292,13 +292,13 @@ pub fn draw_modal_overlay(
                                 );
                             });
                         ui.add_space(10.0);
-                        ui.label(RichText::new("PHYSICAL QPU MECHANISM").strong().size(10.5).color(ACCENT_CYAN));
+                        ui.label(RichText::new("HOW IT WORKS IN PLAIN ENGLISH").strong().size(10.5).color(ACCENT_CYAN));
                         ui.label(RichText::new(doc.physics).size(13.0).color(TEXT_WHITE));
                         ui.add_space(8.0);
-                        ui.label(RichText::new("BENCH RULE").strong().size(10.5).color(ACCENT_GREEN));
+                        ui.label(RichText::new("WHAT IT DOES ON THIS BENCH").strong().size(10.5).color(ACCENT_GREEN));
                         ui.label(RichText::new(doc.rule).size(13.0).color(TEXT_WHITE));
                         ui.add_space(8.0);
-                        ui.label(RichText::new("LAB TIP").strong().size(10.5).color(ACCENT_AMBER));
+                        ui.label(RichText::new("HELPFUL TIP").strong().size(10.5).color(ACCENT_AMBER));
                         ui.label(RichText::new(doc.tip).size(12.5).color(ACCENT_AMBER));
                     } else {
                         ui.label("Specification not found.");

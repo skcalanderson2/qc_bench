@@ -1152,16 +1152,16 @@ impl ChipSim {
                 let fid = self.live_reg.fidelity_with_full_state(&terms);
                 let ok = fid >= min_fidelity;
                 let msg = if ok {
-                    format!("VERIFIED! Target statevector fidelity {:.1}% (>= {:.0}%).", fid * 100.0, min_fidelity * 100.0)
+                    format!("SOLVED! Goal match score: {:.1}% (needed {:.0}%+).", fid * 100.0, min_fidelity * 100.0)
                 } else if self.live_reg.coherence < 0.90 {
                     format!(
-                        "DECOHERED ({:.1}% fidelity, {:.0}% hardware coherence) — check T2* / DRAG / Crosstalk shields!",
+                        "CHIP NOISE ({:.1}% match, {:.0}% signal health) — add ECH / DRG / ISO shields!",
                         fid * 100.0,
                         self.live_reg.coherence * 100.0
                     )
                 } else {
                     format!(
-                        "State mismatch: target fidelity {:.1}% (need >= {:.0}%). Inspect phase & probabilities below!",
+                        "Not quite yet: {:.1}% match (need {:.0}%+). Check the bars & globe below, or click HINT [I]!",
                         fid * 100.0,
                         min_fidelity * 100.0
                     )
@@ -1198,13 +1198,13 @@ impl ChipSim {
                 let width = measured_qubits.len();
                 let msg = if ok {
                     format!(
-                        "ALGORITHM VERIFIED! Target |{:0width$b}> measured with {:.1}% certainty!",
+                        "SOLVED! Answer |{:0width$b}> came out {:.1}% of the time!",
                         target_bits,
                         prob * 100.0
                     )
                 } else {
                     format!(
-                        "Readout probability on |{:0width$b}> is {:.1}% (need >= {:.0}%).",
+                        "Answer |{:0width$b}> is only coming out {:.1}% of the time (need {:.0}%+).",
                         target_bits,
                         prob * 100.0,
                         min_prob * 100.0
@@ -1254,18 +1254,18 @@ impl ChipSim {
                 let msg = if ok {
                     if has_qec_fault {
                         format!(
-                            "FAULT-TOLERANT QEC VERIFIED! Worst-case fidelity {:.1}% across all 16 probe x fault trajectories!",
+                            "ERROR CORRECTION SOLVED! {:.1}% match across every test state and every possible glitch!",
                             worst_fid * 100.0
                         )
                     } else {
                         format!(
-                            "QUANTUM CHANNEL VERIFIED! Worst-case tomographic fidelity {:.1}% on q[{dst_qubit}]!",
+                            "STATE TRANSFER SOLVED! |psi> arrived cleanly on q[{dst_qubit}] ({:.1}% match)!",
                             worst_fid * 100.0
                         )
                     }
                 } else {
                     format!(
-                        "Tomographic sweep failed on {worst_desc}: {:.1}% fidelity (need >= {:.0}%).",
+                        "Test state {worst_desc} only reached {:.1}% match on q[{dst_qubit}] (need {:.0}%+).",
                         worst_fid * 100.0,
                         min_fidelity * 100.0
                     )
@@ -1278,12 +1278,12 @@ impl ChipSim {
                 let ok = win_p >= min_win_prob;
                 let msg = if ok {
                     format!(
-                        "BELL INEQUALITY VIOLATED! CHSH S = {s_val:.3} > 2.00  |  Win Rate {:.1}% (Classical max 75.0%)!",
+                        "GAME WON! Quantum score S = {s_val:.3} > 2.00  |  Win Rate {:.1}% (beats the 75% normal limit)!",
                         win_p * 100.0
                     )
                 } else {
                     format!(
-                        "CHSH S = {s_val:.3} (Win Rate {:.1}%) — need >= {:.0}%! Entangle (q0,q1) AND tilt q1 by 45 deg!",
+                        "Win Rate is {:.1}% (score S = {s_val:.3}) — need {:.0}%+! Link (q0,q1) AND tilt q1 by 45 deg (Ry)!",
                         win_p * 100.0,
                         min_win_prob * 100.0
                     )
@@ -1303,7 +1303,7 @@ impl ChipSim {
                 (
                     ok,
                     even_p,
-                    format!("Shor harmonic support: {:.1}%.", even_p * 100.0),
+                    format!("Rhythm peaks match: {:.1}%.", even_p * 100.0),
                 )
             }
             TargetSpec::SwapTest { ancilla_qubit, .. } => {
@@ -1342,13 +1342,13 @@ impl ChipSim {
                 let score = if ok { 1.0 } else { p0_same * (1.0 - (p0_orth - 0.5).abs()) };
                 let msg = if ok {
                     format!(
-                        "SWAP TEST VERIFIED! Identical P(0) = {:.0}%, Orthogonal P(0) = {:.1}%!",
+                        "FINGERPRINT CHECK SOLVED! Matching qubits gave 0 {:.0}% of the time; opposites gave 0 {:.1}%!",
                         p0_same * 100.0,
                         p0_orth * 100.0
                     )
                 } else {
                     format!(
-                        "SWAP Test incomplete: Identical P(0)={:.0}% (need 100%), Orthogonal P(0)={:.0}% (need 50%).",
+                        "Not quite yet: matching qubits gave 0 {:.0}% (need 100%), opposites gave 0 {:.0}% (need 50%).",
                         p0_same * 100.0,
                         p0_orth * 100.0
                     )
