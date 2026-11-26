@@ -1,4 +1,4 @@
-//! 60 Hz Cryogenic QPU Pulse Simulator (`ChipSim`), multi-probe verifier, Undo/Redo, and 24-level test suite.
+//! 60 Hz Cryogenic QPU Pulse Simulator (`ChipSim`), multi-probe verifier, Undo/Redo, and 25-lab test suite.
 
 use crate::levels::build_levels;
 use crate::model::*;
@@ -1476,6 +1476,305 @@ impl ChipSim {
         let digest = hasher.finalize();
         format!("QCB-{}", &hex_upper(&digest[..6]))
     }
+
+    pub fn generate_completion_certificate_html(&self) -> String {
+        let raw_name = self.cert_student_name.trim();
+        let display_name = if raw_name.is_empty() {
+            "Quantum Computing Explorer"
+        } else {
+            raw_name
+        };
+        let esc_name = display_name
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;");
+        let stars = self.total_stars();
+        let max_stars = self.levels.len() * 3;
+        let completed = self.completed_levels.len();
+        let total_labs = self.levels.len();
+        let hash = self.certificate_verification_code();
+
+        format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>QC Bench — Quantum Computing Architect Certificate</title>
+  <style>
+    @page {{ size: landscape; margin: 12mm; }}
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #080c14;
+      color: #eef4fc;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    }}
+    .wrap {{ width: min(980px, 100%); }}
+    .toolbar {{
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-bottom: 14px;
+    }}
+    .btn {{
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: 2px solid #fbbf24;
+      background: #fbbf24;
+      color: #071019;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+    }}
+    .cert {{
+      position: relative;
+      background: radial-gradient(circle at 50% 18%, rgba(56,189,248,0.14), transparent 55%), #101726;
+      border: 3px solid #fbbf24;
+      border-radius: 18px;
+      padding: 44px 52px;
+      text-align: center;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.65);
+    }}
+    .cert::before {{
+      content: "";
+      position: absolute;
+      inset: 10px;
+      border: 1px solid rgba(56,189,248,0.45);
+      border-radius: 12px;
+      pointer-events: none;
+    }}
+    .kicker {{
+      color: #fbbf24;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+    }}
+    h1 {{
+      margin: 12px 0 6px;
+      font-size: 36px;
+      letter-spacing: -0.01em;
+      color: #eef4fc;
+    }}
+    .sub {{ color: #9db0ca; font-size: 15px; margin: 0 0 26px; }}
+    .recipient {{
+      display: inline-block;
+      min-width: 55%;
+      padding: 10px 28px 12px;
+      margin: 6px 0 20px;
+      border-bottom: 2px solid #38bdf8;
+      font-size: 32px;
+      font-weight: 800;
+      color: #38bdf8;
+    }}
+    .body-copy {{
+      max-width: 680px;
+      margin: 0 auto 28px;
+      line-height: 1.6;
+      color: #cad8ec;
+      font-size: 15.5px;
+    }}
+    .metrics {{
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      flex-wrap: wrap;
+      margin-bottom: 26px;
+    }}
+    .pill {{
+      background: #162136;
+      border: 1px solid #354968;
+      border-radius: 10px;
+      padding: 12px 22px;
+      min-width: 200px;
+    }}
+    .pill .lbl {{
+      display: block;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #9db0ca;
+      margin-bottom: 4px;
+    }}
+    .pill .val {{
+      font-size: 18px;
+      font-weight: 800;
+      color: #34d399;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }}
+    .footer {{
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 18px;
+      border-top: 1px solid #26354d;
+      font-size: 12.5px;
+      color: #8ea3c0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }}
+    @media print {{
+      body {{ background: #101726; padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+      .toolbar {{ display: none; }}
+      .cert {{ box-shadow: none; }}
+    }}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="toolbar">
+      <button class="btn" onclick="window.print()">Print / Save as PDF</button>
+    </div>
+    <section class="cert">
+      <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true" style="margin-bottom:8px">
+        <line x1="6" y1="18" x2="58" y2="18" stroke="#d6ac4c" stroke-width="3.5" stroke-linecap="round"/>
+        <line x1="6" y1="46" x2="58" y2="46" stroke="#d6ac4c" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="32" cy="32" r="17" fill="#0f1826" stroke="#38bdf8" stroke-width="3"/>
+        <ellipse cx="32" cy="32" rx="17" ry="6" stroke="#a78bfa" stroke-width="2"/>
+        <line x1="32" y1="32" x2="43" y2="21" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="43" cy="21" r="3.5" fill="#eef4fc"/>
+      </svg>
+      <div class="kicker">QC BENCH • 15 mK CRYOGENIC QUANTUM COMPUTING LAB</div>
+      <h1>Certificate of Quantum Computing Mastery</h1>
+      <p class="sub">Awarded for verified completion of the QC Bench Curriculum</p>
+      <div class="recipient">{esc_name}</div>
+      <p class="body-copy">
+        Has successfully built, tested, and verified quantum circuits across the
+        <strong>Lab 0 Symbols Primer</strong> and all <strong>4 Acts (Levels 1–24)</strong>:
+        Superposition &amp; Wave Interference, Entanglement &amp; Quantum Teleportation,
+        Grover's Search &amp; Shor's Period-Finding Core, Superconducting Chip Routing,
+        and 3-Qubit Quantum Error Correction.
+      </p>
+      <div class="metrics">
+        <div class="pill">
+          <span class="lbl">VERIFIED LABS</span>
+          <span class="val">{completed} / {total_labs}</span>
+        </div>
+        <div class="pill">
+          <span class="lbl">EFFICIENCY STARS</span>
+          <span class="val" style="color:#fbbf24">{stars} / {max_stars} *</span>
+        </div>
+        <div class="pill">
+          <span class="lbl">SHA-256 VERIFICATION CODE</span>
+          <span class="val" style="color:#38bdf8">{hash}</span>
+        </div>
+      </div>
+      <div class="footer">
+        <span>QC Bench • skcalanderson2.github.io/qc_bench/</span>
+        <span>OpenQASM 3.0 &amp; Cryogenic QPU Simulator</span>
+      </div>
+    </section>
+  </div>
+</body>
+</html>"##
+        )
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn setup_showcase_scene(&mut self, scene_idx: usize) -> Option<(&'static str, Overlay)> {
+        let place_1 = |s: &mut Self, col: usize, kind: Placeable, q: usize| {
+            s.selected = Some(kind);
+            s.click_cell(col, q);
+        };
+        let place_2 = |s: &mut Self, col: usize, kind: Placeable, q0: usize, q1: usize| {
+            s.selected = Some(kind);
+            s.click_cell(col, q0);
+            s.click_cell(col, q1);
+        };
+        let place_3 = |s: &mut Self, col: usize, kind: Placeable, q0: usize, q1: usize, q2: usize| {
+            s.selected = Some(kind);
+            s.click_cell(col, q0);
+            s.click_cell(col, q1);
+            s.click_cell(col, q2);
+        };
+        let run_done = |s: &mut Self| {
+            s.selected = None;
+            s.fire_pulse();
+            for _ in 0..((s.num_cols as u32 + 2) * FRAMES_PER_COL) {
+                s.step_frame();
+                if !s.sim_active {
+                    break;
+                }
+            }
+            s.pending_sfx.clear();
+        };
+
+        // Pre-populate realistic stars so the bottom REPORT pill & level pills look vibrant
+        self.completed_levels = (0..=7).collect();
+        for k in 0..=7 {
+            self.level_stars.insert(k, 3);
+        }
+
+        match scene_idx {
+            0 => {
+                self.exit_sandbox(0);
+                self.pending_sfx.clear();
+                Some(("lab0-symbols-primer.png", Overlay::Level(0)))
+            }
+            1 => {
+                self.exit_sandbox(7);
+                place_1(self, 1, Placeable::H, 0);
+                place_2(self, 3, Placeable::Cnot, 0, 1);
+                run_done(self);
+                Some(("level7-bell-entanglement.png", Overlay::None))
+            }
+            2 => {
+                self.exit_sandbox(11);
+                place_1(self, 0, Placeable::H, 1);
+                place_2(self, 1, Placeable::Cnot, 1, 2);
+                place_2(self, 2, Placeable::Cnot, 0, 1);
+                place_1(self, 3, Placeable::H, 0);
+                place_1(self, 4, Placeable::Mcm, 0);
+                place_1(self, 4, Placeable::Mcm, 1);
+                place_2(self, 6, Placeable::CxFeed, 1, 2);
+                place_2(self, 7, Placeable::CzFeed, 0, 2);
+                run_done(self);
+                Some(("level11-quantum-teleportation.png", Overlay::None))
+            }
+            3 => {
+                self.exit_sandbox(16);
+                for q in 0..3 {
+                    place_1(self, 10, Placeable::H, q);
+                    place_1(self, 11, Placeable::X, q);
+                }
+                place_1(self, 12, Placeable::H, 2);
+                place_3(self, 13, Placeable::Ccx, 0, 1, 2);
+                place_1(self, 14, Placeable::H, 2);
+                for q in 0..3 {
+                    place_1(self, 15, Placeable::X, q);
+                    place_1(self, 16, Placeable::H, q);
+                }
+                run_done(self);
+                Some(("level16-grover-search.png", Overlay::None))
+            }
+            4 => {
+                self.exit_sandbox(23);
+                place_2(self, 1, Placeable::Cnot, 0, 1);
+                place_2(self, 2, Placeable::Cnot, 0, 2);
+                place_2(self, 6, Placeable::Cnot, 0, 1);
+                place_2(self, 7, Placeable::Cnot, 0, 2);
+                place_3(self, 8, Placeable::Ccx, 1, 2, 0);
+                run_done(self);
+                Some(("level23-bitflip-qec.png", Overlay::None))
+            }
+            5 => {
+                self.exit_sandbox(17);
+                place_1(self, 1, Placeable::H, 0);
+                place_2(self, 2, Placeable::Cp90, 1, 0);
+                place_2(self, 3, Placeable::Cp45, 2, 0);
+                place_1(self, 4, Placeable::H, 1);
+                place_2(self, 5, Placeable::Cp90, 2, 1);
+                place_1(self, 6, Placeable::H, 2);
+                place_2(self, 7, Placeable::Swap, 0, 2);
+                run_done(self);
+                Some(("qasm-state-inspector.png", Overlay::Inspector))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Computes exact CHSH parameter `S` and optimal game win rate `0.5 + S / 8.0` on rails `(0, 1)`.
@@ -1867,5 +2166,11 @@ mod tests {
         assert!(is_chal);
         assert_eq!(decoded.name, bp.name);
         assert_eq!(decoded.ops.len(), bp.ops.len());
+
+        let mut sim = ChipSim::new();
+        sim.cert_student_name = "Ada <Lovelace>".into();
+        let html = sim.generate_completion_certificate_html();
+        assert!(html.contains("Ada &lt;Lovelace&gt;"));
+        assert!(html.contains(&sim.certificate_verification_code()));
     }
 }

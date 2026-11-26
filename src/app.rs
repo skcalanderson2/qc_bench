@@ -55,6 +55,40 @@ impl Default for PersistedState {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+struct ShotCaptureState {
+    out_dir: std::path::PathBuf,
+    scene_idx: usize,
+    filename: &'static str,
+    settle_frames: u32,
+    requested: bool,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn parse_screenshot_dir_arg() -> Option<std::path::PathBuf> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--capture-screenshots" {
+            return args.next().map(std::path::PathBuf::from);
+        }
+    }
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn write_rgba_png(path: &std::path::Path, w: u32, h: u32, rgba: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let file = std::fs::File::create(path)?;
+    let writer = std::io::BufWriter::new(file);
+    let mut enc = png::Encoder::new(writer, w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut png_writer = enc.write_header().map_err(std::io::Error::other)?;
+    png_writer.write_image_data(rgba).map_err(std::io::Error::other)
+}
+
 pub struct QcBenchApp {
     sim: ChipSim,
     sfx: SoundEngine,
@@ -67,6 +101,8 @@ pub struct QcBenchApp {
     last_hash: String,
     #[cfg(not(target_arch = "wasm32"))]
     updater: UpdateManager,
+    #[cfg(not(target_arch = "wasm32"))]
+    shot_capture: Option<ShotCaptureState>,
 }
 
 impl QcBenchApp {
@@ -77,10 +113,30 @@ impl QcBenchApp {
         visuals.extreme_bg_color = Color32::from_rgb(10, 14, 22);
         cc.egui_ctx.set_visuals(visuals);
 
-        let saved: PersistedState = cc
-            .storage
-            .and_then(|s| eframe::get_value(s, STORAGE_KEY))
-            .unwrap_or_default();
+        #[cfg(not(target_arch = "wasm32"))]
+        let shot_dir = parse_screenshot_dir_arg();
+
+        let saved: PersistedState = {
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                if shot_dir.is_some() {
+                    PersistedState {
+                        muted: true,
+                        ..Default::default()
+                    }
+                } else {
+                    cc.storage
+                        .and_then(|s| eframe::get_value(s, STORAGE_KEY))
+                        .unwrap_or_default()
+                }
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                cc.storage
+                    .and_then(|s| eframe::get_value(s, STORAGE_KEY))
+                    .unwrap_or_default()
+            }
+        };
 
         let mut sim = ChipSim::new();
         for idx in saved.completed_levels {
@@ -129,8 +185,28 @@ impl QcBenchApp {
         #[cfg(not(target_arch = "wasm32"))]
         let updater = {
             let u = UpdateManager::new();
-            u.check_for_updates(true);
+            if shot_dir.is_none() {
+                u.check_for_updates(true);
+            }
             u
+        };
+
+        #[cfg(not(target_arch = "wasm32"))]
+        let shot_capture = if let Some(out_dir) = shot_dir {
+            if let Some((fname, ov)) = sim.setup_showcase_scene(0) {
+                initial_overlay = ov;
+                Some(ShotCaptureState {
+                    out_dir,
+                    scene_idx: 0,
+                    filename: fname,
+                    settle_frames: 0,
+                    requested: false,
+                })
+            } else {
+                None
+            }
+        } else {
+            None
         };
 
         let (ew, eh, ergba) = crate::emblem::render_app_emblem_rgba();
@@ -152,6 +228,8 @@ impl QcBenchApp {
             last_hash,
             #[cfg(not(target_arch = "wasm32"))]
             updater,
+            #[cfg(not(target_arch = "wasm32"))]
+            shot_capture,
         }
     }
 
@@ -482,6 +560,10 @@ fn sandbox_tool_info(t: SandboxTool) -> (&'static str, &'static str, Color32, Op
 
 impl eframe::App for QcBenchApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.shot_capture.is_some() {
+            return;
+        }
         let mut completed: Vec<usize> = self.sim.completed_levels.iter().copied().collect();
         completed.sort_unstable();
         let state = PersistedState {
@@ -537,10 +619,45 @@ impl eframe::App for QcBenchApp {
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            self.updater.maybe_periodic_check();
-            if self.updater.snapshot().ready_to_quit {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                return;
+            if let Some(cap) = &mut self.shot_capture {
+                let captured_img = ctx.input(|i| {
+                    i.events.iter().find_map(|ev| match ev {
+                        egui::Event::Screenshot { image, .. } => Some(std::sync::Arc::clone(image)),
+                        _ => None,
+                    })
+                });
+                if let Some(img) = captured_img {
+                    let out_path = cap.out_dir.join(cap.filename);
+                    let [w, h] = img.size;
+                    let _ = write_rgba_png(&out_path, w as u32, h as u32, img.as_raw());
+                    let next_idx = cap.scene_idx + 1;
+                    if let Some((next_file, next_ov)) = self.sim.setup_showcase_scene(next_idx) {
+                        cap.scene_idx = next_idx;
+                        cap.filename = next_file;
+                        cap.settle_frames = 0;
+                        cap.requested = false;
+                        self.overlay = next_ov;
+                    } else {
+                        self.shot_capture = None;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        return;
+                    }
+                } else if !cap.requested {
+                    cap.settle_frames += 1;
+                    if cap.settle_frames >= 6 {
+                        cap.requested = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
+                            egui::UserData::default(),
+                        ));
+                    }
+                }
+                ctx.request_repaint();
+            } else {
+                self.updater.maybe_periodic_check();
+                if self.updater.snapshot().ready_to_quit {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    return;
+                }
             }
         }
 

@@ -56,10 +56,19 @@ fn draw_scope_frame(p: &Painter, rect: Rect, title: &str, readout: &str, readout
         TEXT_MUTED,
     );
     if !readout.is_empty() {
+        let title_reserve = (title.len() as f32) * 6.2 + 20.0;
+        let avail = (rect.width() - title_reserve).max(48.0);
+        let max_chars = (avail / 6.1).floor().max(8.0) as usize;
+        let clipped: String = if readout.chars().count() > max_chars {
+            let keep = max_chars.saturating_sub(3);
+            format!("{}...", readout.chars().take(keep).collect::<String>())
+        } else {
+            readout.to_string()
+        };
         p.text(
             Pos2::new(rect.right() - 7.0, rect.top() + 4.0),
             Align2::RIGHT_TOP,
-            readout,
+            clipped,
             FontId::monospace(10.0),
             readout_col,
         );
@@ -350,7 +359,7 @@ pub fn draw_telemetry_deck(
             .min_size(Vec2::new(98.0, 20.0));
             if ui
                 .add_enabled(allow_input, rep_btn)
-                .on_hover_text("Open 24-Level Quantum Lab Report & Completion Certificate [G]")
+                .on_hover_text("Open 25-Lab Quantum Lab Report & Printable Completion Certificate [G]")
                 .clicked()
             {
                 action.open_lab_report = true;

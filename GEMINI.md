@@ -8,11 +8,11 @@
 * `src/model.rs` — Core enums (`InitState`, `Placeable`, `PlacedOp`, `CellHazard`, `FixedBlockKind`, `TargetSpec`, `Overlay`), `SandboxBlueprint` + `#bp=` & `#challenge=` base64url codecs.
 * `src/quantum.rs` — Exact `Complex64` statevector & weighted measurement-branch ensemble engine (`QuantumRegister`), Bloch partial traces, pairwise entanglement indicator, $T_1$/$T_2^*$/$ZZ$/Anharmonicity channels, and 1,024-shot sampler.
 * `src/qasm.rs` — Standard `OPENQASM 3.0;` circuit exporter.
-* `src/levels.rs` — All **24 Campaign Levels** (Acts I–IV) + `HARDWARE_DOCS` unitary/physics specs.
-* `src/glossary.rs` — 33-entry searchable Quantum Computing & Cryogenic QPU Encyclopedia (`[T]`).
-* `src/sim.rs` — `ChipSim` 60 Hz pulse simulator, `+10ns` column stepper, 4-probe tomographic & 16-branch QEC verifier, CHSH `S` evaluator, 64-step Undo/Redo, and unit tests solving all 24 levels.
+* `src/levels.rs` — `Lab 0` Plain-English Symbols Primer + **24 Campaign Levels** (Acts I–IV, 25 labs total) + `HARDWARE_DOCS` specs.
+* `src/glossary.rs` — 33-entry searchable plain-language Quantum Computing & Cryogenic QPU Encyclopedia (`[T]`).
+* `src/sim.rs` — `ChipSim` 60 Hz pulse simulator, `+10ns` column stepper, 4-probe tomographic & 16-branch QEC verifier, CHSH `S` evaluator, 64-step Undo/Redo, printable HTML/SVG Certificate generator, and unit tests solving all 25 labs.
 * `src/render_bench.rs` — Procedural cryogenic QPU chip, superconducting waveguide rails, couplers, entanglement chords, and multi-qubit gate schematics.
-* `src/render_scopes.rs` — Bottom 3-pane diagnostic deck (Statevector Spectrum, 3D Bloch Spheres, Fidelity/CHSH/Coherence trace) + 24 level pills.
+* `src/render_scopes.rs` — Bottom 3-pane diagnostic deck (Statevector Spectrum, 3D Bloch Spheres, Fidelity/CHSH/Coherence trace) + 25 lab pills (`0..24` + `SANDBOX`).
 * `src/ui_modals.rs` — All 8 foreground modals (`egui::Order::Foreground` strictly above `Middle` backdrop).
 * `src/audio.rs` — 15 procedural 44.1 kHz PCM waveforms (`rodio` on desktop; Safari-safe WebAudio bridge on WASM).
 * `src/video.rs` & `src/updater.rs` — Async `docs/videos.json` YouTube guide player and desktop GitHub Releases self-updater.

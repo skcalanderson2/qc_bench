@@ -156,6 +156,31 @@ pub fn is_web_video_open() -> bool {
     }
 }
 
+pub fn save_or_open_certificate_html(filename: &str, html: &str) -> String {
+    #[cfg(target_arch = "wasm32")]
+    {
+        web_bridge::download_html_file(filename, html);
+        format!("Downloaded {filename} — open it to print or save as PDF!")
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let dl_dir = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(std::path::PathBuf::from)
+            .map(|p| p.join("Downloads"))
+            .filter(|p| p.is_dir())
+            .unwrap_or_else(std::env::temp_dir);
+        let out_path = dl_dir.join(filename);
+        if std::fs::write(&out_path, html).is_ok() {
+            let url = format!("file://{}", out_path.to_string_lossy().replace('\\', "/"));
+            let _ = webbrowser::open(&url);
+            format!("Saved certificate to {} and opened in browser!", out_path.display())
+        } else {
+            "Could not write certificate file to disk.".into()
+        }
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 mod web_bridge {
     use wasm_bindgen::prelude::*;
@@ -286,12 +311,27 @@ export function open_youtube_modal(title, videoId) {
     document.body.appendChild(overlay);
     qcVideoModalEl = overlay;
 }
+
+export function download_html_file(filename, htmlContent) {
+    try {
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (_) {}
+}
 "#)]
     extern "C" {
         pub fn fetch_videos_manifest(url: &str);
         pub fn take_videos_manifest() -> Option<String>;
         pub fn is_youtube_modal_open() -> bool;
         pub fn open_youtube_modal(title: &str, video_id: &str);
+        pub fn download_html_file(filename: &str, html_content: &str);
     }
 }
 

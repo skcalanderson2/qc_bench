@@ -7,7 +7,7 @@ use crate::quantum::phase_color_and_glyph;
 use crate::render_bench::draw_star_trio;
 use crate::sim::{ChipSim, SfxEvent};
 use crate::version::PLAY_PAGE_URL;
-use crate::video::{open_lab_video, VideoCatalog};
+use crate::video::{open_lab_video, save_or_open_certificate_html, VideoCatalog};
 use egui::{Color32, Context, CornerRadius, Order, Pos2, RichText, Stroke, Vec2};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -374,7 +374,7 @@ pub fn draw_modal_overlay(
                                 "[K] — Open Live Statevector, 1,024-Shot Sampler & OpenQASM 3.0 Code Exporter.",
                                 "[T] — Open Searchable Quantum Computing Terminology & QPU Glossary.",
                                 "[S] — Toggle Free-Build Sandbox Lab (custom qubits/columns, #bp= & #challenge= share links).",
-                                "[G] — Open 24-Level Quantum Lab Report & Completion Certificate.",
+                                "[G] — Open 25-Lab Quantum Lab Report & Printable Completion Certificate.",
                                 "[H] / [I] / [V] — Open Level Briefing / Progressive Hints / Lab Video Guide.",
                                 "[Cmd/Ctrl+Z] / [Cmd/Ctrl+Shift+Z] — 64-step Undo / Redo.",
                             ],
@@ -931,7 +931,7 @@ pub fn draw_modal_overlay(
                 });
         }
 
-        // 7. 24-Level Quantum Lab Report & Completion Certificate [G]
+        // 7. 25-Lab Quantum Lab Report & Completion Certificate [G]
         Overlay::LabReport => {
             let w = 740.0_f32.min(screen.width() - 32.0);
             let rep_scroll_h = (screen.height() - 270.0).clamp(260.0, 440.0);
@@ -984,23 +984,42 @@ pub fn draw_modal_overlay(
                             .inner_margin(egui::Margin::symmetric(14, 10))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
-                                ui.label(
-                                    RichText::new("CERTIFIED QUANTUM COMPUTING ARCHITECT — ALL 24 LABS VERIFIED!")
-                                        .strong()
-                                        .size(13.0)
-                                        .color(ACCENT_GREEN),
-                                );
-                                ui.label(
-                                    RichText::new(format!(
-                                        "Verification Hash: {}  |  Stars: {}/{}",
-                                        sim.certificate_verification_code(),
-                                        sim.total_stars(),
-                                        sim.levels.len() * 3
-                                    ))
-                                    .monospace()
-                                    .size(11.5)
-                                    .color(ACCENT_AMBER),
-                                );
+                                ui.horizontal(|ui| {
+                                    ui.vertical(|ui| {
+                                        ui.label(
+                                            RichText::new("CERTIFIED QUANTUM COMPUTING ARCHITECT — ALL 25 LABS VERIFIED!")
+                                                .strong()
+                                                .size(13.0)
+                                                .color(ACCENT_GREEN),
+                                        );
+                                        ui.label(
+                                            RichText::new(format!(
+                                                "Verification Hash: {}  |  Stars: {}/{}",
+                                                sim.certificate_verification_code(),
+                                                sim.total_stars(),
+                                                sim.levels.len() * 3
+                                            ))
+                                            .monospace()
+                                            .size(11.5)
+                                            .color(ACCENT_AMBER),
+                                        );
+                                    });
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if ui
+                                            .add(action_btn("SAVE / PRINT CERTIFICATE", ACCENT_AMBER, true, 190.0))
+                                            .clicked()
+                                        {
+                                            let html = sim.generate_completion_certificate_html();
+                                            let msg = save_or_open_certificate_html(
+                                                "QC-Bench-Certificate.html",
+                                                &html,
+                                            );
+                                            sim.status_msg = msg;
+                                            sim.status_color = ACCENT_GREEN;
+                                            sim.pending_sfx.push(SfxEvent::ThreeStar);
+                                        }
+                                    });
+                                });
                             });
                     }
 
@@ -1052,7 +1071,7 @@ pub fn draw_modal_overlay(
                             .clicked()
                         {
                             ctx.copy_text(sim.generate_lab_report_markdown());
-                            sim.status_msg = "Copied 24-Level Markdown Lab Report to clipboard!".into();
+                            sim.status_msg = "Copied 25-Lab Markdown Lab Report to clipboard!".into();
                             sim.status_color = ACCENT_GREEN;
                             sim.pending_sfx.push(SfxEvent::Select);
                         }

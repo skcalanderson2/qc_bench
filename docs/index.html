@@ -421,6 +421,140 @@
       font-size: 0.92rem;
     }
 
+    .gallery {
+      display: grid;
+      gap: 1.25rem;
+      grid-template-columns: 1fr;
+    }
+
+    @container (min-width: 700px) {
+      .gallery {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .shot-card {
+      margin: 0;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .shot-trigger {
+      display: block;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: var(--bg-base);
+      cursor: zoom-in;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .shot-trigger img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1422 / 798;
+      object-fit: cover;
+    }
+
+    .shot-trigger:hover {
+      opacity: 0.94;
+    }
+
+    .shot-caption {
+      padding: 0.9rem 1.05rem;
+    }
+
+    .shot-caption strong {
+      display: block;
+      font-size: 0.96rem;
+      color: var(--text-primary);
+      margin-bottom: 0.25rem;
+    }
+
+    .shot-caption span {
+      display: block;
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    dialog.lightbox {
+      padding: 0;
+      border: 2px solid var(--border-strong);
+      border-radius: 14px;
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      width: min(1220px, 94dvw);
+      max-height: 92dvh;
+      overflow: auto;
+    }
+
+    dialog.lightbox:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog.lightbox::backdrop {
+      background: rgba(5, 8, 14, 0.84);
+      backdrop-filter: blur(4px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .lightbox-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.85rem 1.1rem;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .lightbox-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .lightbox-close {
+      padding: 0.4rem 0.85rem;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .lightbox-close:hover {
+      border-color: var(--accent-cyan);
+    }
+
+    .lightbox-body {
+      padding: 0.75rem;
+      background: var(--bg-base);
+    }
+
+    .lightbox-body img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1422 / 798;
+      border-radius: 6px;
+    }
+
+    .lightbox-desc {
+      margin: 0;
+      padding: 0.75rem 1.1rem 0.95rem;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
     footer {
       margin-top: 3.5rem;
       padding-top: 1.25rem;
@@ -434,7 +568,7 @@
     }
 
     @media (forced-colors: active) {
-      .download-card, .card, .badge, .nav-link, .btn-primary, .btn-play-web, .btn-platform-alt, .btn-secondary {
+      .download-card, .card, .badge, .nav-link, .btn-primary, .btn-play-web, .btn-platform-alt, .btn-secondary, .shot-card, dialog.lightbox, .lightbox-close {
         border: 2px solid ButtonText;
       }
       .btn-primary {
@@ -532,6 +666,71 @@
         </div>
       </section>
 
+      <section class="block" aria-labelledby="shots-heading">
+        <h2 id="shots-heading">Screenshots</h2>
+        <div class="gallery">
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-shot-src="images/lab0-symbols-primer.png" data-shot-title="Lab 0 — Plain-English Symbols &amp; Bloch Globe Primer" data-shot-desc="Beginner-friendly Symbol Cards explain Dirac kets (|0&gt;, |1&gt;, |psi&gt;), why sqrt(2) appears in wave probabilities, and how to read 3D Bloch globes before the first puzzle.">
+              <img src="images/lab0-symbols-primer.png" width="1422" height="798" fetchpriority="high" alt="QC Bench Lab 0 Quantum Symbols and First Steps briefing modal showing four plain-English symbol decoder cards.">
+            </button>
+            <figcaption class="shot-caption">
+              <strong>Lab 0: Plain-English Quantum Symbols Primer</strong>
+              <span>Learn what <code>|0&gt;</code>, <code>|1&gt;</code>, <code>|+&gt;</code>, and 3D Bloch globes mean in everyday words before diving in.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-shot-src="images/level7-bell-entanglement.png" data-shot-title="Level 7 — Linked Quantum Twins (Bell Pair)" data-shot-desc="Combining Hadamard (H) and CNOT links rails q[0] and q[1] into an entangled Bell state: a glowing violet chord links the pair while individual Bloch globes shrink to their center.">
+              <img src="images/level7-bell-entanglement.png" width="1422" height="798" loading="lazy" alt="QC Bench Level 7 showing Hadamard and CNOT creating an entangled Bell pair with a glowing violet chord, EPR Bloch spheres, and 50/50 |00> + |11> bars.">
+            </button>
+            <figcaption class="shot-caption">
+              <strong>Level 7: Linked Quantum Twins &amp; Entanglement Arcs</strong>
+              <span>Watch individual Bloch needles vanish into the center as a violet entanglement arc locks <code>|00&gt; + |11&gt;</code> together.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-shot-src="images/level11-quantum-teleportation.png" data-shot-title="Level 11 — Quantum Circuit Teleportation" data-shot-desc="Mid-circuit measurements (MCM) and classical feedforward wires (c:X, c:Z) beam an unknown quantum state |psi&gt; cleanly across an offline chip dead zone onto q[2].">
+              <img src="images/level11-quantum-teleportation.png" width="1422" height="798" loading="lazy" alt="QC Bench Level 11 Quantum Teleportation circuit using Bell links, mid-circuit measurement MCM, and classical feedforward c:X and c:Z across clamped slots.">
+            </button>
+            <figcaption class="shot-caption">
+              <strong>Level 11: Mid-Circuit Quantum Teleportation</strong>
+              <span>Beam any mystery state <code>|psi&gt;</code> across an offline dead zone using mid-way checks and classical feedforward wires.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-shot-src="images/level16-grover-search.png" data-shot-title="Level 16 — Grover's Search Wave Magnifier (1 in 8)" data-shot-desc="Two iterations of Grover's phase oracle and Toffoli-based Wave Magnifier boost the hidden 3-qubit needle |101&gt; from 12.5% to 94.5% certainty.">
+              <img src="images/level16-grover-search.png" width="1422" height="798" loading="lazy" alt="QC Bench Level 16 Needle in a Haystack II showing two Grover search iterations amplifying target |101> to 94.5% on the statevector spectrum.">
+            </button>
+            <figcaption class="shot-caption">
+              <strong>Level 16: Grover's Search Wave Magnifier</strong>
+              <span>Flip the average wave height twice to magnify a hidden 1-in-8 needle up to 94.5% probability.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-shot-src="images/level23-bitflip-qec.png" data-shot-title="Level 23 — 3-Qubit Bit-Flip Error Correction" data-shot-desc="Spread |psi&gt; across three rails, let the chip inject a random X-fault on any rail, and use parity checks plus a Toffoli 2-out-of-3 majority vote to restore 100% match.">
+              <img src="images/level23-bitflip-qec.png" width="1422" height="798" loading="lazy" alt="QC Bench Level 23 Fixing Bit-Flip Glitches showing CNOT encoding, X-FAULT channel, syndrome checks, and Toffoli recovery.">
+            </button>
+            <figcaption class="shot-caption">
+              <strong>Level 23: 3-Qubit Error Correction by Majority Vote</strong>
+              <span>Catch and heal single-rail bit-flip glitches without ever looking directly at the fragile quantum state.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot-card">
+            <button type="button" class="shot-trigger" data-shot-src="images/qasm-state-inspector.png" data-shot-title="Live Statevector, 1,024-Shot Sampler &amp; OpenQASM 3.0" data-shot-desc="Open the Quantum Inspector [K] on any lab—shown here over Level 17's 8-color Quantum Fourier Transform rainbow spiral—to sample 1,024 QPU shots and copy IBM Quantum / Qiskit-ready OpenQASM 3.0 code.">
+              <img src="images/qasm-state-inspector.png" width="1422" height="798" loading="lazy" alt="QC Bench Quantum Inspector modal showing an 8-color QFT rainbow phase spectrum, 1,024-shot counts, and standard OpenQASM 3.0 export.">
+            </button>
+            <figcaption class="shot-caption">
+              <strong>Live 1,024-Shot Sampler &amp; OpenQASM 3.0 Exporter</strong>
+              <span>Inspect full rainbow wave phases, resample 1,024 hardware shots, and export Qiskit-ready <code>OPENQASM 3.0</code> code.</span>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
       <section class="block" aria-labelledby="features-heading">
         <h2 id="features-heading">Interactive Quantum Lab Highlights</h2>
         <div class="cards three">
@@ -624,7 +823,50 @@
     </footer>
   </div>
 
+  <dialog id="shot-lightbox" class="lightbox" closedby="any" aria-labelledby="lightbox-title">
+    <div class="lightbox-bar">
+      <h1 id="lightbox-title" class="lightbox-title">Screenshot Preview</h1>
+      <form method="dialog">
+        <button type="submit" class="lightbox-close" autofocus>Close</button>
+      </form>
+    </div>
+    <div class="lightbox-body">
+      <img id="lightbox-img" src="" width="1422" height="798" fetchpriority="low" alt="">
+    </div>
+    <p id="lightbox-desc" class="lightbox-desc"></p>
+  </dialog>
+
   <script>
+    (function setupLightbox() {
+      const dialog = document.getElementById("shot-lightbox");
+      const titleEl = document.getElementById("lightbox-title");
+      const imgEl = document.getElementById("lightbox-img");
+      const descEl = document.getElementById("lightbox-desc");
+
+      for (const btn of document.querySelectorAll(".shot-trigger")) {
+        btn.addEventListener("click", () => {
+          const thumb = btn.querySelector("img");
+          imgEl.src = btn.dataset.shotSrc || "";
+          imgEl.alt = thumb ? thumb.alt : "";
+          titleEl.textContent = btn.dataset.shotTitle || "Screenshot";
+          descEl.textContent = btn.dataset.shotDesc || "";
+          dialog.showModal();
+        });
+      }
+
+      if (!("closedBy" in HTMLDialogElement.prototype)) {
+        const outside = (e) => {
+          const r = dialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        dialog.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
+        dialog.addEventListener("pointerup", (e) => {
+          if (pressedOutside && outside(e)) dialog.close();
+        });
+      }
+    })();
+
     (async function loadLatestRelease() {
       const repo = "skcalanderson2/qc_bench";
       const apiUrl = `https://api.github.com/repos/${repo}/releases/latest`;
