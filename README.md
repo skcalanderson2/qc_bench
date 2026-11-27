@@ -12,6 +12,7 @@ An educational 2D cryogenic QPU & quantum circuit puzzle lab built in **Rust + `
   * **Act III (Levels 13–18):** One-look mystery boxes (Deutsch & Bernstein-Vazirani), 2-qubit & 3-qubit **Grover's Wave Magnifier**, **3-Qubit Quantum Fourier Transform (`QFT`)**, and **Shor's Hidden Rhythm Finder (`QFT+`)**.
   * **Act IV (Levels 19–24):** Broken couplers & `SWAP` switches, homemade `CNOT`s (`CZ` + `H`), chip noise shields (`DRAG` & `ISOL`), **Quantum Fingerprint Check (`CSWAP`)**, and **3-Qubit Bit-Flip & Phase-Flip Error Voting**.
 * **Live Quantum Inspector & OpenQASM 3.0 Exporter (`[K]`):** Inspect full Dirac ket strings, 1,024-shot empirical QPU sampling, and copy standard `OPENQASM 3.0;` code ready for IBM Quantum / Qiskit!
+* **25/25 Plain-English YouTube Video Guides (`[V]`):** Every lab (`Lab 0` through `Level 24`) includes a 5-scene 1080p animated conceptual video guide playable directly inside the browser app (`youtube-nocookie.com`) or on desktop.
 * **Free-Build Sandbox (`[S]`) & Educator `#challenge=` Links:** Build up to 8-qubit x 36-step circuits, load starter labs, and share `#bp=<base64url>` blueprints or `#challenge=<base64url>` student assignments.
 
 ## Building & Testing from Source

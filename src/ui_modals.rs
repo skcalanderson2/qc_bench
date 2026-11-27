@@ -50,7 +50,7 @@ pub fn draw_modal_overlay(
         Overlay::Level(idx) => {
             let lvl = sim.levels[idx].clone();
             let vid_id = videos.id_for_level(idx).map(|s| s.to_string());
-            let target_w = if idx == 0 { 760.0_f32 } else { 660.0_f32 };
+            let target_w = 760.0_f32;
             let w = target_w.min(screen.width() - 32.0);
             let body_max_h = (screen.height() - 180.0).clamp(260.0, 540.0);
             egui::Window::new("EXPERIMENT BRIEFING")
@@ -197,15 +197,15 @@ pub fn draw_modal_overlay(
                         });
 
                     ui.add_space(8.0);
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if sim.hint_tier == 0 {
-                            let h_btn = action_btn("NEED A HINT? [I]", ACCENT_PURPLE, false, 130.0);
+                            let h_btn = action_btn("HINT [I]", ACCENT_PURPLE, false, 96.0);
                             if ui.add(h_btn).clicked() {
                                 sim.hint_tier = 1;
                                 sim.pending_sfx.push(SfxEvent::Select);
                             }
                         } else if sim.hint_tier == 1 {
-                            let h2_btn = action_btn("SHOW STEP-BY-STEP", ACCENT_AMBER, false, 150.0);
+                            let h2_btn = action_btn("STEP-BY-STEP", ACCENT_AMBER, false, 122.0);
                             if ui.add(h2_btn).clicked() {
                                 sim.hint_tier = 2;
                                 sim.pending_sfx.push(SfxEvent::Select);
@@ -213,7 +213,7 @@ pub fn draw_modal_overlay(
                         }
 
                         if let Some(yt) = &vid_id {
-                            let v_btn = action_btn("> WATCH VIDEO GUIDE [V]", ACCENT_RED, false, 175.0);
+                            let v_btn = action_btn("> VIDEO GUIDE [V]", ACCENT_RED, false, 146.0);
                             if ui.add(v_btn).clicked() {
                                 open_lab_video(lvl.title, yt);
                                 sim.pending_sfx.push(SfxEvent::Select);
@@ -221,7 +221,7 @@ pub fn draw_modal_overlay(
                         }
 
                         if idx > 0 {
-                            let p0_btn = action_btn("LAB 0 PRIMER", ACCENT_AMBER, false, 110.0);
+                            let p0_btn = action_btn("LAB 0 PRIMER", ACCENT_AMBER, false, 108.0);
                             if ui
                                 .add(p0_btn)
                                 .on_hover_text("Jump to Lab 0 Plain-English Symbols & Basics Primer")
@@ -232,14 +232,18 @@ pub fn draw_modal_overlay(
                             }
                         }
 
-                        let clone_btn = action_btn("OPEN IN SANDBOX", TEXT_MUTED, false, 130.0);
-                        if ui.add(clone_btn).clicked() {
+                        let clone_btn = action_btn("SANDBOX", TEXT_MUTED, false, 88.0);
+                        if ui
+                            .add(clone_btn)
+                            .on_hover_text("Open a copy of this lab inside Free-Build Sandbox Mode")
+                            .clicked()
+                        {
                             sim.clone_current_level_to_sandbox();
                             close_modal = true;
                         }
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let go_btn = action_btn("START LAB [ENTER]", ACCENT_CYAN, true, 155.0);
+                            let go_btn = action_btn("START LAB [ENTER]", ACCENT_CYAN, true, 148.0);
                             if ui.add(go_btn).clicked() {
                                 close_modal = true;
                             }
@@ -1051,6 +1055,18 @@ pub fn draw_modal_overlay(
                                         if ui.small_button("OPEN").clicked() {
                                             jump_to_level = Some(idx);
                                             close_modal = true;
+                                        }
+                                        if let Some(yt) = videos.id_for_level(idx) {
+                                            let v_btn = egui::Button::new(
+                                                RichText::new("> VIDEO").size(10.5).color(ACCENT_RED),
+                                            )
+                                            .fill(Color32::from_rgb(40, 18, 26))
+                                            .stroke(Stroke::new(1.0_f32, ACCENT_RED))
+                                            .corner_radius(CornerRadius::same(4));
+                                            if ui.add(v_btn).clicked() {
+                                                open_lab_video(sim.levels[idx].title, yt);
+                                                sim.pending_sfx.push(SfxEvent::Select);
+                                            }
                                         }
                                         ui.label(
                                             RichText::new(format!("Par {}", sim.levels[idx].par_gates))

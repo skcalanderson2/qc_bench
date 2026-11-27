@@ -555,7 +555,193 @@
       color: var(--text-secondary);
     }
 
-    footer {
+    .video-frame-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .video-frame-wrap iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    details.act-group {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      margin-bottom: 0.85rem;
+      overflow: hidden;
+    }
+
+    details.act-group > summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 0.65ch;
+      padding: 0.95rem 1.15rem;
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    details.act-group > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.act-group > summary:hover {
+      background: var(--bg-elevated);
+    }
+
+    details.act-group > summary::before {
+      content: "";
+      inline-size: 0.95em;
+      block-size: 0.95em;
+      flex-shrink: 0;
+      background-color: var(--accent-amber);
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M3.2 5.3a1 1 0 0 1 1.4 0L8 8.7l3.4-3.4a1 1 0 1 1 1.4 1.4l-4.1 4.1a1 1 0 0 1-1.4 0L3.2 6.7a1 1 0 0 1 0-1.4Z'/%3E%3C/svg%3E") no-repeat center / contain;
+      rotate: -90deg;
+    }
+
+    details.act-group[open] > summary {
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    details.act-group[open] > summary::before {
+      rotate: 0deg;
+    }
+
+    details.act-group::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      contain: layout;
+    }
+
+    details.act-group:not([open])::details-content {
+      block-size: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      details.act-group > summary::before {
+        transition: rotate 0.2s;
+      }
+      details.act-group::details-content {
+        transition: block-size 0.25s ease-in-out, content-visibility 0.25s ease-in-out, display 0.25s ease-in-out;
+        transition-behavior: allow-discrete;
+      }
+    }
+
+    .act-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.76rem;
+      color: var(--accent-amber);
+      padding: 0.15rem 0.5rem;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-base);
+    }
+
+    .vid-grid {
+      display: grid;
+      gap: 0.85rem;
+      padding: 1rem 1.15rem;
+      grid-template-columns: 1fr;
+    }
+
+    @container (min-width: 640px) {
+      .vid-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @container (min-width: 920px) {
+      .vid-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    article.vid-card {
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 0.95rem 1rem;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 0.45rem;
+    }
+
+    article.vid-card > header {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    article.vid-card h3 {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+    }
+
+    article.vid-card > p {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    article.vid-card > footer {
+      margin-top: 0.35rem;
+      padding: 0;
+      border: 0;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .vid-play-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.42rem 0.78rem;
+      border-radius: 7px;
+      border: 1px solid var(--accent-red);
+      background: color-mix(in oklab, var(--accent-red) 18%, var(--bg-surface));
+      color: var(--text-primary);
+      font-weight: 700;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+
+    .vid-play-btn:hover {
+      background: color-mix(in oklab, var(--accent-red) 30%, var(--bg-surface));
+    }
+
+    .vid-ext-link {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 0.38rem 0.55rem;
+    }
+
+    footer.site-footer {
       margin-top: 3.5rem;
       padding-top: 1.25rem;
       border-top: 1px solid var(--border-subtle);
@@ -568,7 +754,7 @@
     }
 
     @media (forced-colors: active) {
-      .download-card, .card, .badge, .nav-link, .btn-primary, .btn-play-web, .btn-platform-alt, .btn-secondary, .shot-card, dialog.lightbox, .lightbox-close {
+      .download-card, .card, .badge, .nav-link, .btn-primary, .btn-play-web, .btn-platform-alt, .btn-secondary, .shot-card, dialog.lightbox, .lightbox-close, details.act-group, article.vid-card, .vid-play-btn {
         border: 2px solid ButtonText;
       }
       .btn-primary {
@@ -599,6 +785,7 @@
       </a>
       <nav class="topnav" aria-label="Project links">
         <a class="nav-link" href="./play/">▶ Play in Browser</a>
+        <a class="nav-link" href="#videos-heading">25 Video Guides</a>
         <a class="nav-link" href="https://github.com/skcalanderson2/qc_bench">GitHub Repository</a>
         <a class="nav-link" href="https://github.com/skcalanderson2/qc_bench/releases">All Releases</a>
       </nav>
@@ -623,7 +810,7 @@
               <span class="badge">✓ Instant Play in Browser (WASM)</span>
               <span class="badge">✓ macOS Universal Signed &amp; Notarized</span>
               <span class="badge">✓ Windows 10/11 (x64) Native App</span>
-              <span class="badge">✓ Lab 0 Primer + 24 Quantum Labs • Sandbox • OpenQASM 3.0</span>
+              <span class="badge">✓ 25/25 Plain-English Video Guides • OpenQASM 3.0</span>
             </div>
           </div>
 
@@ -811,13 +998,21 @@
         </div>
       </section>
 
+      <section class="block" aria-labelledby="videos-heading">
+        <h2 id="videos-heading">25 Plain-English Lab Video Guides (Lab 0 + Levels 1–24)</h2>
+        <p class="lead">
+          Every lab includes a short, no-spoiler 1080p conceptual guide explaining the quantum symbols, 3D Bloch compass, and circuit flow in everyday language—playable right here or inside the app with <code>[V]</code>.
+        </p>
+        <div id="video-curriculum-root"></div>
+      </section>
+
       <section class="block" aria-labelledby="notes-heading">
         <h2 id="notes-heading">Latest Release Notes</h2>
         <div class="release-notes" data-el="notes">Fetching latest release notes from GitHub…</div>
       </section>
     </main>
 
-    <footer>
+    <footer class="site-footer">
       <span>QC Bench — Copyright &copy; 2026 Al Anderson • Educational &amp; Non-Commercial Use Only (<a href="https://github.com/skcalanderson2/qc_bench/blob/main/LICENSE">PolyForm Noncommercial 1.0.0</a> &amp; <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>)</span>
       <span>Built with Rust + egui (Native &amp; WebAssembly) • Sister Lab: <a href="https://skcalanderson2.github.io/qn_bench/">QN Bench</a> • <a href="https://github.com/skcalanderson2/qc_bench">GitHub</a></span>
     </footer>
@@ -836,7 +1031,175 @@
     <p id="lightbox-desc" class="lightbox-desc"></p>
   </dialog>
 
+  <dialog id="video-lightbox" class="lightbox" closedby="any" aria-labelledby="video-lightbox-title">
+    <div class="lightbox-bar">
+      <h1 id="video-lightbox-title" class="lightbox-title">Lab Video Guide</h1>
+      <form method="dialog">
+        <button type="submit" class="lightbox-close" autofocus>Close</button>
+      </form>
+    </div>
+    <div class="lightbox-body">
+      <div id="video-frame-wrap" class="video-frame-wrap"></div>
+    </div>
+    <p id="video-lightbox-desc" class="lightbox-desc"></p>
+  </dialog>
+
   <script>
+    (function setupVideoCurriculum() {
+      const ACT_GROUPS = [
+        {
+          pill: "STARTER + ACT I",
+          label: "Lab 0 Symbols Primer & Single-Qubit Basics (Labs 0–6)",
+          open: true,
+          labs: [
+            [0, "Lab 0: Quantum Symbols & First Steps", "Plain-English guide to |0>, |1>, sqrt(2), and the 3D Bloch globe.", "E4HI6daHgPI"],
+            [1, "Level 1: Flipping a Quantum Bit", "Turning |0> (OFF) into |1> (ON) with a microwave X switch.", "mz_GyOVjVP4"],
+            [2, "Level 2: The 50/50 Quantum Coin", "Superposition and tilting onto the equator with Hadamard (H).", "Bn2yrTuF5y0"],
+            [3, "Level 3: Waves That Cancel & Add", "Steering wave interference with H -> Z -> H.", "zKnYFmszM9Y"],
+            [4, "Level 4: Spinning the Equator Compass", "Adding +45 deg T and +180 deg Z phase dials to reach |-i>.", "s5JOMKEsJKQ"],
+            [5, "Level 5: Fixing a Wobbly Compass", "Cancelling T2* magnetic drift with Hahn Spin-Echo.", "apQ5XhkbdQ0"],
+            [6, "Level 6: Four Gentle Steps to |1>", "Stepping 45 degrees at a time with Ry(+45) and Spin-Echo.", "tjBSH_59hgM"]
+          ]
+        },
+        {
+          pill: "ACT II",
+          label: "Entanglement, Teleportation & the Bell Game (Levels 7–12)",
+          open: false,
+          labs: [
+            [7, "Level 7: Quantum Twins (Bell Pair)", "Linking two qubits into |00> + |11> with H and CNOT.", "s4MmcAhrRh4"],
+            [8, "Level 8: Opposite Twins", "Steering both entangled qubits into |01> - |10> by touching just one.", "OKdEnKBKvk4"],
+            [9, "Level 9: Packing 2 Bits in 1 Qubit", "Superdense Coding across pre-shared quantum twins.", "hxJ7d_RaLRw"],
+            [10, "Level 10: Quantum Triplets (GHZ)", "Chaining CNOTs to lock three rails into |000> + |111>.", "DzCtauOTz0Q"],
+            [11, "Level 11: Quantum Teleportation", "Beaming an unknown state |psi> across an offline zone with MCM & feedforward.", "QhyLJESEoZk"],
+            [12, "Level 12: Beating Classical Odds (Bell Game)", "Surpassing the 75% normal ceiling to hit 85.4% in the CHSH game.", "aiLmtHKVuS4"]
+          ]
+        },
+        {
+          pill: "ACT III",
+          label: "Famous Quantum Algorithms — Deutsch, Grover, QFT & Shor (Levels 13–18)",
+          open: false,
+          labs: [
+            [13, "Level 13: One-Look Mystery Box (Deutsch)", "Testing two inputs at once using |-> wave bounce-back.", "L3T3Orn0RBk"],
+            [14, "Level 14: Instant 3-Digit Combination", "Revealing a secret 3-bit lock code in one shot (Bernstein-Vazirani).", "4LJJJPz2oZk"],
+            [15, "Level 15: Needle in a Haystack I (Grover)", "Finding 1 winner out of 4 in one step with Grover's Wave Magnifier.", "v99yrTA4KtA"],
+            [16, "Level 16: Needle in a Haystack II (8 Boxes)", "Two-round 3-qubit Grover boost reaching 94.5% certainty.", "P2IY2IWgKOo"],
+            [17, "Level 17: The Rainbow Prism (QFT)", "Spreading |001> into an 8-color wave spiral with the Quantum Fourier Transform.", "C9Gbh2Q92RI"],
+            [18, "Level 18: Cracking Repeating Patterns (Shor)", "Focusing hidden rhythms into |011> with Shor's Reverse QFT+.", "HPpKZ6qb9MI"]
+          ]
+        },
+        {
+          pill: "ACT IV",
+          label: "Real Chip Hardware, SWAP Routing & Error Correction (Levels 19–24)",
+          open: false,
+          labs: [
+            [19, "Level 19: Railroad Switching (SWAP Routing)", "Connecting distant rails across missing chip couplers with SWAP.", "QzTX2qW65lA"],
+            [20, "Level 20: Building CNOT from Scratch", "Moving |psi> using only native transmon CZ and H gates.", "t6BgMQO5TJ8"],
+            [21, "Level 21: Taming Chip Gremlins", "Blocking energy spill and neighbor crosstalk with DRAG and ISOL shields.", "QOE8-HC9HOQ"],
+            [22, "Level 22: Comparing Without Peeking (SWAP Test)", "Fingerprinting unknown qubits non-destructively with Fredkin CSWAP.", "H032SG3yBt4"],
+            [23, "Level 23: Fixing Bit-Flip Glitches (QEC)", "Healing random single-rail X glitches by 2-out-of-3 majority vote.", "GeDqEqPRwxw"],
+            [24, "Level 24: Grand Finale — Full Shield QEC", "Combining Hadamard walls, Spin-Echo, and 3-qubit voting to stop Z glitches.", "qyUrYTsx1TQ"]
+          ]
+        }
+      ];
+
+      const extractId = (raw) => {
+        if (!raw) return "";
+        const m = String(raw).trim().match(/(?:youtu\.be\/|v=|embed\/|shorts\/|^)([A-Za-z0-9_-]{11})(?:[?&/#]|$)/);
+        return m ? m[1] : "";
+      };
+
+      const root = document.getElementById("video-curriculum-root");
+      const vDialog = document.getElementById("video-lightbox");
+      const vTitle = document.getElementById("video-lightbox-title");
+      const vWrap = document.getElementById("video-frame-wrap");
+      const vDesc = document.getElementById("video-lightbox-desc");
+
+      vDialog.addEventListener("close", () => {
+        vWrap.innerHTML = "";
+      });
+
+      const openVideo = (title, desc, ytId) => {
+        vTitle.textContent = title;
+        vDesc.textContent = desc;
+        vWrap.innerHTML = "";
+        const iframe = document.createElement("iframe");
+        iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?rel=0&modestbranding=1&autoplay=1`;
+        iframe.title = title;
+        iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+        iframe.allowFullscreen = true;
+        vWrap.appendChild(iframe);
+        vDialog.showModal();
+      };
+
+      const renderGroups = (liveMap) => {
+        root.innerHTML = "";
+        for (const grp of ACT_GROUPS) {
+          const det = document.createElement("details");
+          det.className = "act-group";
+          if (grp.open) det.open = true;
+
+          const sum = document.createElement("summary");
+          const pill = document.createElement("span");
+          pill.className = "act-pill";
+          pill.textContent = grp.pill;
+          const lbl = document.createElement("span");
+          lbl.textContent = grp.label;
+          sum.append(pill, lbl);
+          det.appendChild(sum);
+
+          const grid = document.createElement("div");
+          grid.className = "vid-grid";
+
+          for (const [idx, title, desc, fallbackId] of grp.labs) {
+            const ytId = extractId(liveMap[String(idx)]) || fallbackId;
+            const card = document.createElement("article");
+            card.className = "vid-card";
+
+            const hdr = document.createElement("header");
+            const h3 = document.createElement("h3");
+            h3.textContent = title;
+            hdr.appendChild(h3);
+
+            const p = document.createElement("p");
+            p.textContent = desc;
+
+            const ftr = document.createElement("footer");
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "vid-play-btn";
+            btn.textContent = "▶ Watch Guide";
+            btn.addEventListener("click", () => openVideo(title, desc, ytId));
+
+            const ext = document.createElement("a");
+            ext.className = "vid-ext-link";
+            ext.href = `https://youtu.be/${encodeURIComponent(ytId)}`;
+            ext.target = "_blank";
+            ext.rel = "noopener noreferrer";
+            ext.textContent = "YouTube";
+            const sr = document.createElement("span");
+            sr.className = "sr-only";
+            sr.textContent = ` — ${title}`;
+            ext.appendChild(sr);
+
+            ftr.append(btn, ext);
+            card.append(hdr, p, ftr);
+            grid.appendChild(card);
+          }
+
+          det.appendChild(grid);
+          root.appendChild(det);
+        }
+      };
+
+      renderGroups({});
+      fetch("./videos.json", { cache: "no-cache" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && data.levels) renderGroups(data.levels);
+        })
+        .catch(() => {});
+    })();
+
     (function setupLightbox() {
       const dialog = document.getElementById("shot-lightbox");
       const titleEl = document.getElementById("lightbox-title");
@@ -855,15 +1218,17 @@
       }
 
       if (!("closedBy" in HTMLDialogElement.prototype)) {
-        const outside = (e) => {
-          const r = dialog.getBoundingClientRect();
+        const outside = (e, dlg) => {
+          const r = dlg.getBoundingClientRect();
           return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
         };
-        let pressedOutside = false;
-        dialog.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
-        dialog.addEventListener("pointerup", (e) => {
-          if (pressedOutside && outside(e)) dialog.close();
-        });
+        for (const dlg of document.querySelectorAll('dialog[closedby="any"]')) {
+          let pressedOutside = false;
+          dlg.addEventListener("pointerdown", (e) => { pressedOutside = outside(e, dlg); });
+          dlg.addEventListener("pointerup", (e) => {
+            if (pressedOutside && outside(e, dlg)) dlg.close();
+          });
+        }
       }
     })();
 

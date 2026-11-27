@@ -342,8 +342,29 @@ mod tests {
     #[test]
     fn youtube_id_extraction_and_manifest_parsing() {
         assert_eq!(extract_youtube_id("dQw4w9WgXcQ").as_deref(), Some("dQw4w9WgXcQ"));
+        assert_eq!(
+            extract_youtube_id("https://youtu.be/E4HI6daHgPI?si=test").as_deref(),
+            Some("E4HI6daHgPI")
+        );
         let raw: RawVideoManifest =
             serde_json::from_str(EMBEDDED_VIDEOS_JSON).expect("valid docs/videos.json");
         assert_eq!(raw.levels.len(), 25);
+
+        let live = parse_manifest_levels(EMBEDDED_VIDEOS_JSON);
+        assert_eq!(
+            live.len(),
+            25,
+            "All 25 labs (Lab 0 + Levels 1..24) must have active YouTube video guides"
+        );
+        let mut seen_ids = std::collections::HashSet::new();
+        for idx in 0..25 {
+            let id = live
+                .get(&idx)
+                .unwrap_or_else(|| panic!("Missing YouTube video guide for lab index {idx}"));
+            assert!(
+                seen_ids.insert(id.clone()),
+                "Duplicate YouTube video ID {id} at lab index {idx}"
+            );
+        }
     }
 }

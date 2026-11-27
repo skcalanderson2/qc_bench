@@ -15,7 +15,7 @@
 * `src/render_scopes.rs` — Bottom 3-pane diagnostic deck (Statevector Spectrum, 3D Bloch Spheres, Fidelity/CHSH/Coherence trace) + 25 lab pills (`0..24` + `SANDBOX`).
 * `src/ui_modals.rs` — All 8 foreground modals (`egui::Order::Foreground` strictly above `Middle` backdrop).
 * `src/audio.rs` — 15 procedural 44.1 kHz PCM waveforms (`rodio` on desktop; Safari-safe WebAudio bridge on WASM).
-* `src/video.rs` & `src/updater.rs` — Async `docs/videos.json` YouTube guide player and desktop GitHub Releases self-updater.
+* `src/video.rs` & `src/updater.rs` — All 25/25 live `docs/videos.json` YouTube Lab Video Guides (`[V]`, verified unique in `cargo test`) and desktop GitHub Releases self-updater.
 
 ## Critical Guardrails
 * **ASCII-Only UI Glyphs:** Never use Unicode arrows/stars/daggers (`→`, `★`, `†`, `⟨`, `⟩`) in `egui` text; use ASCII (`->`, `*`, `S+`, `|psi>`) or procedural `egui::Painter` shapes (`draw_star_trio`, `draw_bloch_sphere`).

@@ -1,6 +1,6 @@
 # QC Bench — Future Roadmap & Expansion Plan
 
-Current baseline: **`v1.0.1`** (`Lab 0` Plain-English Symbols Primer + **24 Campaign Levels** across Acts I–IV = **25 Total Labs**, Free-Build Sandbox + `#bp=` & `#challenge=` share links, Live Statevector / 1,024-Shot / OpenQASM 3.0 Inspector `[K]`, `+10ns` Column Debugger `[.]`, 3D Bloch Globes, 1–3 Star Efficiency Ratings, Lab Report & Completion Certificate `[G]`, Touch Erase `[X]`, Colorblind Phase Glyphs `[C]`, and In-App YouTube Lab Video Guide support `[V]`).
+Current shipped release: **`v1.0.3`** (`Lab 0` Plain-English Symbols Primer + **24 Campaign Levels** across Acts I–IV = **25 Total Labs**, all **25/25 YouTube Lab Video Guides** live `[V]`, Free-Build Sandbox + `#bp=` & `#challenge=` share links, Live Statevector / 1,024-Shot / OpenQASM 3.0 Inspector `[K]`, `+10ns` Column Debugger `[.]`, 3D Bloch Globes, 1–3 Star Efficiency Ratings, Lab Report & Printable Completion Certificate `[G]`, Touch Erase `[X]`, and Colorblind Phase Glyphs `[C]`).
 
 ---
 
@@ -26,16 +26,16 @@ Current baseline: **`v1.0.1`** (`Lab 0` Plain-English Symbols Primer + **24 Camp
 
 ---
 
-## Phase 3 — YouTube Upload & Zero-Rebuild Live Activation (Next)
-* **Goal:** Publish all 25 conceptual video guides on YouTube and showcase them in-app and on the website.
-* **Key Tasks:**
-  1. Upload `.mp4` + `.srt` batches to YouTube (working around YouTube's daily upload cap) and paste the 11-character video IDs + playlist URL into `docs/videos.json`.
-  2. Push `docs/videos.json` to `main` — both the hosted WebAssembly app (`play/`) and already-installed desktop apps automatically enable **`> WATCH VIDEO GUIDE [V]`** with zero app rebuild.
-  3. Add a browsable **25-Lab Video Curriculum** section to `docs/index.html` and cross-link **QC Bench** and **QN Bench**.
+## Phase 3 — YouTube Upload & Zero-Rebuild Live Activation (Completed in `v1.0.3`)
+* **Status:** All **25/25 YouTube Lab Video Guides** live in `docs/videos.json`, in-app `[V]`, and on `docs/index.html`.
+* **Delivered:**
+  1. All 25 1080p `.mp4` + `.srt` guides uploaded to YouTube and linked in `docs/videos.json` (`"0"`–`"24"`), verified unique & valid in `cargo test`.
+  2. Active **`> VIDEO GUIDE [V]`** buttons across all 25 Lab Briefings, the bottom Telemetry Deck, and every row of `Lab Report [G]` (embedded `youtube-nocookie.com` modal on WebAssembly; default browser on Desktop).
+  3. Added a browsable **25-Lab Plain-English Video Curriculum** showcase with privacy-preserving `youtube-nocookie.com` modal playback on `docs/index.html` and cross-links with sister lab **QN Bench**.
 
 ---
 
-## Phase 4 — Classroom & Sandbox Power Tools
+## Phase 4 — Classroom & Sandbox Power Tools (Next)
 * **Goal:** Turn QC Bench into a seamless classroom authoring & Qiskit/OpenQASM companion tool.
 * **Key Tasks:**
   1. **Dedicated Educator Challenge Builder:** Custom goal prompt editor, per-gate inventory budgets, locked chip hazards, and student verification codes for `#challenge=` links.
