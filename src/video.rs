@@ -351,13 +351,13 @@ mod tests {
         assert_eq!(raw.levels.len(), 33);
 
         let live = parse_manifest_levels(EMBEDDED_VIDEOS_JSON);
-        assert!(
-            live.len() >= 29,
-            "Labs 0..28 must have active YouTube video guides (found {})",
-            live.len()
+        assert_eq!(
+            live.len(),
+            33,
+            "All 33 labs (Lab 0 + Levels 1..32) must have active YouTube video guides"
         );
         let mut seen_ids = std::collections::HashSet::new();
-        for idx in 0..29 {
+        for idx in 0..33 {
             let id = live
                 .get(&idx)
                 .unwrap_or_else(|| panic!("Missing YouTube video guide for lab index {idx}"));
@@ -365,14 +365,6 @@ mod tests {
                 seen_ids.insert(id.clone()),
                 "Duplicate YouTube video ID {id} at lab index {idx}"
             );
-        }
-        for idx in 29..33 {
-            if let Some(id) = live.get(&idx) {
-                assert!(
-                    seen_ids.insert(id.clone()),
-                    "Duplicate YouTube video ID {id} at lab index {idx}"
-                );
-            }
         }
     }
 }

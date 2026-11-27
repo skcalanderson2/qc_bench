@@ -14,7 +14,7 @@ An educational 2D cryogenic QPU & quantum circuit puzzle lab built in **Rust + `
   * **Act V (Levels 25–28):** **Molecule Energy Tuner (`VQE`)**, **On-Chip Entanglement Swapping**, **Dual-Qubit `[[4,2,2]]` Error-Detecting Code**, and **Quantum Phase Estimation (`QPE`)**.
   * **Act VI (Levels 29–32):** **Seeing in the Dark (Elitzur-Vaidman Bomb Tester)**, **Graph Puzzle Optimizer (`QAOA` MaxCut)**, **`T`-Gate Magic State Injection (`c->S`)**, and **Protected `[[4,2,2]]` Transversal Logical Gates**.
 * **Live Quantum Inspector & OpenQASM 2.0/3.0 Importer + Exporter (`[K]`):** Inspect full Dirac ket strings, 1,024-shot empirical QPU sampling, and copy or paste standard `OPENQASM 2.0` / `3.0` code ready for IBM Quantum / Qiskit!
-* **29/29 Plain-English YouTube Video Guides (`[V]`):** Every lab (`Lab 0` through `Level 28`) includes a 5-scene 1080p animated conceptual video guide playable directly inside the browser app (`youtube-nocookie.com`) or on desktop.
+* **33/33 Plain-English YouTube Video Guides (`[V]`):** Every lab (`Lab 0` through `Level 32`) includes a 5-scene 1080p animated conceptual video guide playable directly inside the browser app (`youtube-nocookie.com`) or on desktop.
 * **Free-Build Sandbox (`[S]`) & Educator `#challenge=` Builder:** Build up to 8-qubit x 36-step circuits with click-and-drag painting, load starter labs, share `#bp=<base64url>` blueprints, or author custom `#challenge=<base64url>` student assignments with gate budgets, `[FIXED]` starter gates, and SHA-256 `QCC-` student verification receipts.
 
 ## Building & Testing from Source
