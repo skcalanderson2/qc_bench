@@ -518,6 +518,9 @@ const SANDBOX_1Q: &[SandboxTool] = &[
     SandboxTool::Gate(Placeable::Tdg),
     SandboxTool::Gate(Placeable::Ry45),
     SandboxTool::Gate(Placeable::RyM45),
+    SandboxTool::Gate(Placeable::RxDial),
+    SandboxTool::Gate(Placeable::RyDial),
+    SandboxTool::Gate(Placeable::RzDial),
 ];
 
 const SANDBOX_MULTIQ: &[SandboxTool] = &[
@@ -533,6 +536,7 @@ const SANDBOX_MULTIQ: &[SandboxTool] = &[
     SandboxTool::Gate(Placeable::Mcm),
     SandboxTool::Gate(Placeable::CxFeed),
     SandboxTool::Gate(Placeable::CzFeed),
+    SandboxTool::Gate(Placeable::CsFeed),
 ];
 
 const SANDBOX_HW: &[SandboxTool] = &[
@@ -546,6 +550,7 @@ const SANDBOX_HW: &[SandboxTool] = &[
     SandboxTool::Hazard(CellHazard::T1Decay),
     SandboxTool::Hazard(CellHazard::Anharm),
     SandboxTool::Hazard(CellHazard::ZzCrosstalk),
+    SandboxTool::Hazard(CellHazard::PhaseBomb),
     SandboxTool::Hazard(CellHazard::OfflineSlot),
 ];
 
@@ -849,6 +854,82 @@ impl eframe::App for QcBenchApp {
                 };
                 #[cfg(target_arch = "wasm32")]
                 let bottom_reserve = 196.0;
+
+                // Continuous Angle Dial Control Box whenever RxDial / RyDial / RzDial is active!
+                let active_dial = if self.sim.sandbox_mode {
+                    match self.sim.sandbox_tool {
+                        SandboxTool::Gate(g) if g.is_angle_dial() => Some(g),
+                        _ => None,
+                    }
+                } else {
+                    self.sim.selected.filter(|g| g.is_angle_dial())
+                };
+                if let Some(dial_kind) = active_dial {
+                    let dial_col = dial_kind.color();
+                    egui::Frame::NONE
+                        .fill(Color32::from_rgb(18, 26, 40))
+                        .stroke(Stroke::new(1.3_f32, dial_col))
+                        .corner_radius(CornerRadius::same(6))
+                        .inner_margin(egui::Margin::symmetric(9, 6))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            let mut deg = (self.sim.dial_angle_tenths as f32) * 0.1;
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "{} ANGLE: {:+.1} deg",
+                                        dial_kind.badge(),
+                                        deg
+                                    ))
+                                    .monospace()
+                                    .strong()
+                                    .size(11.0)
+                                    .color(dial_col),
+                                );
+                                if dial_kind == Placeable::RzDial {
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.label(
+                                                RichText::new("0ns Virt-Z")
+                                                    .monospace()
+                                                    .size(9.5)
+                                                    .color(ACCENT_GREEN),
+                                            );
+                                        },
+                                    );
+                                }
+                            });
+                            let sl = egui::Slider::new(&mut deg, -180.0..=180.0)
+                                .step_by(0.5)
+                                .show_value(false);
+                            if ui.add_enabled(!modal_open, sl).changed() {
+                                self.sim.dial_angle_tenths =
+                                    ((deg * 10.0).round() as i32).clamp(-1800, 1800);
+                            }
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 3.5;
+                                for preset in [-90i32, -60, -45, 30, 45, 60, 90] {
+                                    let sel = self.sim.dial_angle_tenths == preset * 10;
+                                    let pb = egui::Button::new(
+                                        RichText::new(format!("{preset:+}"))
+                                            .monospace()
+                                            .size(9.5)
+                                            .color(if sel { BG_DARK } else { TEXT_WHITE }),
+                                    )
+                                    .fill(if sel { dial_col } else { PANEL_BG })
+                                    .stroke(Stroke::new(1.0_f32, if sel { dial_col } else { GRID_LINE }))
+                                    .corner_radius(CornerRadius::same(4))
+                                    .min_size(Vec2::new(34.0, 18.0));
+                                    if ui.add_enabled(!modal_open, pb).clicked() {
+                                        self.sim.dial_angle_tenths = preset * 10;
+                                        self.sfx.play(SfxEvent::Select);
+                                    }
+                                }
+                            });
+                        });
+                    ui.add_space(5.0);
+                }
 
                 if self.sim.sandbox_mode {
                     ui.horizontal(|ui| {

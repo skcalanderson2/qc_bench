@@ -76,12 +76,13 @@ fn draw_scope_frame(p: &Painter, rect: Rect, title: &str, readout: &str, readout
     }
 }
 
-/// Procedural 3D-projected wire Bloch sphere with equatorial shadow, axes, and purity ring.
+/// Procedural 3D-projected wire Bloch sphere with equatorial shadow, breadcrumb trail, axes, and purity ring.
 pub fn draw_bloch_sphere(
     p: &Painter,
     center: Pos2,
     r: f32,
     bloch: BlochInfo,
+    trail: &[(f32, f32, f32)],
     label: &str,
     colorblind: bool,
 ) {
@@ -114,6 +115,32 @@ pub fn draw_bloch_sphere(
         ],
         Stroke::new(1.0_f32, Color32::from_rgb(38, 52, 72)),
     );
+
+    // 3D Breadcrumb Trail across executed/previewed gate columns
+    if trail.len() >= 2 {
+        let mut screen_pts: Vec<Pos2> = Vec::with_capacity(trail.len());
+        for &(tx, ty, tz) in trail {
+            let pt = Pos2::new(
+                center.x + r * (ty * 0.86 - tx * 0.42),
+                center.y + r * (-tz * 0.88 + tx * 0.25),
+            );
+            if screen_pts
+                .last()
+                .is_none_or(|prev| prev.distance(pt) > 1.2)
+            {
+                screen_pts.push(pt);
+            }
+        }
+        if screen_pts.len() >= 2 {
+            p.add(egui::Shape::line(
+                screen_pts.clone(),
+                Stroke::new(1.4_f32, Color32::from_rgba_unmultiplied(251, 191, 36, 150)),
+            ));
+            for &pt in &screen_pts[..screen_pts.len() - 1] {
+                p.circle_filled(pt, 1.9, Color32::from_rgba_unmultiplied(251, 191, 36, 210));
+            }
+        }
+    }
 
     // Project 3D Bloch coordinates (x = front-left, y = right, z = up):
     // Standard isometric-style projection:
@@ -369,7 +396,7 @@ pub fn draw_telemetry_deck(
             .min_size(Vec2::new(98.0, 20.0));
             if ui
                 .add_enabled(allow_input, rep_btn)
-                .on_hover_text("Open 29-Lab Quantum Lab Report & Printable Completion Certificate [G]")
+                .on_hover_text("Open 33-Lab Quantum Lab Report & Printable Completion Certificate [G]")
                 .clicked()
             {
                 action.open_lab_report = true;
@@ -567,6 +594,7 @@ pub fn draw_telemetry_deck(
                 Pos2::new(cx, cy),
                 sph_r,
                 reg.qubit_bloch(q),
+                sim.displayed_bloch_trail(q),
                 &format!("q{q}"),
                 sim.colorblind_mode,
             );
@@ -624,16 +652,31 @@ pub fn draw_telemetry_deck(
                 .unwrap_or(0.0)
                 .clamp(0.0, 1.0);
             let coh = reg.coherence as f32;
+            let goal_thresh = match sim.active_target() {
+                TargetSpec::FullState { min_fidelity, .. }
+                | TargetSpec::SingleQubitState { min_fidelity, .. }
+                | TargetSpec::ChannelTransfer { min_fidelity, .. }
+                | TargetSpec::SubregisterBellPair { min_fidelity, .. }
+                | TargetSpec::ErrorDetect422 { min_fidelity, .. }
+                | TargetSpec::MagicStateInjection { min_fidelity, .. }
+                | TargetSpec::LogicalGate422 { min_fidelity, .. } => min_fidelity as f32,
+                TargetSpec::BasisProbability { min_prob, .. }
+                | TargetSpec::ShorPeriod4Spectrum { min_prob, .. }
+                | TargetSpec::BasisSubsetProbability { min_prob, .. } => min_prob as f32,
+                TargetSpec::BombTester { min_safe_prob, .. } => min_safe_prob as f32,
+                _ => 0.96,
+            }
+            .clamp(0.1, 0.99);
             draw_scope_frame(
                 &p3,
                 r3,
                 "FIDELITY & CRYO COHERENCE",
                 &format!("F:{:>3.0}% C:{:>3.0}%", cur_fid * 100.0, coh * 100.0),
-                if cur_fid >= 0.96 { ACCENT_GREEN } else { ACCENT_CYAN },
+                if cur_fid >= goal_thresh { ACCENT_GREEN } else { ACCENT_CYAN },
             );
 
-            // Target threshold dashed line at 99% (or 92%)
-            let thresh_y = plot3.bottom() - plot3.height() * 0.96;
+            // Target threshold dashed line matched to the active lab's goal threshold
+            let thresh_y = plot3.bottom() - plot3.height() * goal_thresh;
             draw_dashed_hline(&p3, plot3.left(), plot3.right(), thresh_y, ACCENT_GREEN);
 
             if sim.fidelity_trace.len() >= 2 {
@@ -656,10 +699,10 @@ pub fn draw_telemetry_deck(
         }
     });
 
-    // Row 4: Lab 0 Primer + 28 Campaign Level Pills (`0..28`) + SANDBOX [S] Pill
+    // Row 4: Lab 0 Primer + 32 Campaign Level Pills (`0..32`) + SANDBOX [S] Pill
     ui.add_space(3.0);
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(2.8, 3.0);
+        ui.spacing_mut().item_spacing = Vec2::new(2.2, 2.8);
         for idx in 0..sim.levels.len() {
             let is_cur = !sim.sandbox_mode && !sim.challenge_mode && sim.level_idx == idx;
             let done = sim.completed_levels.contains(&idx);
@@ -699,11 +742,11 @@ pub fn draw_telemetry_deck(
             } else {
                 format!("{idx}")
             };
-            let min_w = if is_primer { 42.0 } else { 21.0 };
+            let min_w = if is_primer { 38.0 } else { 18.5 };
             let btn = egui::Button::new(
                 egui::RichText::new(lbl)
                     .strong()
-                    .size(10.0)
+                    .size(9.5)
                     .color(fg),
             )
             .fill(bg)
@@ -723,7 +766,7 @@ pub fn draw_telemetry_deck(
         let sb_btn = egui::Button::new(
             egui::RichText::new("SANDBOX [S]")
                 .strong()
-                .size(10.0)
+                .size(9.5)
                 .color(if sb_on { BG_DARK } else { ACCENT_PURPLE }),
         )
         .fill(if sb_on {
@@ -733,7 +776,7 @@ pub fn draw_telemetry_deck(
         })
         .stroke(Stroke::new(1.0_f32, ACCENT_PURPLE))
         .corner_radius(CornerRadius::same(4))
-        .min_size(Vec2::new(82.0, 19.0));
+        .min_size(Vec2::new(76.0, 19.0));
         if ui
             .add_enabled(allow_input, sb_btn)
             .on_hover_text("Toggle Free-Build Quantum Sandbox Lab [S]")

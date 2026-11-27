@@ -88,6 +88,9 @@ pub enum Placeable {
     Tdg,
     Ry45,
     RyM45,
+    RxDial,
+    RyDial,
+    RzDial,
     // 2-Qubit Gates
     Cnot,
     Cz,
@@ -106,10 +109,11 @@ pub enum Placeable {
     Mcm,
     CxFeed,
     CzFeed,
+    CsFeed,
 }
 
 impl Placeable {
-    pub const ALL: [Placeable; 25] = [
+    pub const ALL: [Placeable; 29] = [
         Placeable::H,
         Placeable::X,
         Placeable::Y,
@@ -120,6 +124,9 @@ impl Placeable {
         Placeable::Tdg,
         Placeable::Ry45,
         Placeable::RyM45,
+        Placeable::RxDial,
+        Placeable::RyDial,
+        Placeable::RzDial,
         Placeable::Cnot,
         Placeable::Cz,
         Placeable::Cp90,
@@ -135,6 +142,7 @@ impl Placeable {
         Placeable::Mcm,
         Placeable::CxFeed,
         Placeable::CzFeed,
+        Placeable::CsFeed,
     ];
 
     /// Number of distinct qubit rails required to place this operation (`1`, `2`, or `3`).
@@ -150,6 +158,9 @@ impl Placeable {
             | Placeable::Tdg
             | Placeable::Ry45
             | Placeable::RyM45
+            | Placeable::RxDial
+            | Placeable::RyDial
+            | Placeable::RzDial
             | Placeable::Echo
             | Placeable::Drag
             | Placeable::Isol
@@ -162,8 +173,44 @@ impl Placeable {
             | Placeable::CpM45
             | Placeable::Swap
             | Placeable::CxFeed
-            | Placeable::CzFeed => 2,
+            | Placeable::CzFeed
+            | Placeable::CsFeed => 2,
             Placeable::Ccx | Placeable::Cswap => 3,
+        }
+    }
+
+    pub fn is_angle_dial(self) -> bool {
+        matches!(self, Placeable::RxDial | Placeable::RyDial | Placeable::RzDial)
+    }
+
+    /// Physical superconducting QPU execution duration in nanoseconds (`0` for Virtual-Z).
+    pub fn pulse_ns(self) -> u32 {
+        match self {
+            Placeable::Z | Placeable::RzDial => 0, // Virtual-Z frame update in FPGA!
+            Placeable::H
+            | Placeable::X
+            | Placeable::Y
+            | Placeable::S
+            | Placeable::Sdg
+            | Placeable::T
+            | Placeable::Tdg
+            | Placeable::Ry45
+            | Placeable::RyM45
+            | Placeable::RxDial
+            | Placeable::RyDial
+            | Placeable::Drag
+            | Placeable::Isol => 20,
+            Placeable::Echo => 40,
+            Placeable::Cnot
+            | Placeable::Cz
+            | Placeable::Cp90
+            | Placeable::CpM90
+            | Placeable::Cp45
+            | Placeable::CpM45 => 60,
+            Placeable::CxFeed | Placeable::CzFeed | Placeable::CsFeed => 80,
+            Placeable::Swap => 140,
+            Placeable::Ccx | Placeable::Cswap => 220,
+            Placeable::Mcm => 350,
         }
     }
 
@@ -179,6 +226,9 @@ impl Placeable {
             Placeable::Tdg => "Magic T+ (-45)",
             Placeable::Ry45 => "Rotate Ry(+45)",
             Placeable::RyM45 => "Rotate Ry(-45)",
+            Placeable::RxDial => "Dial Rx(deg)",
+            Placeable::RyDial => "Dial Ry(deg)",
+            Placeable::RzDial => "Dial Rz(deg)",
             Placeable::Cnot => "CNOT (CX)",
             Placeable::Cz => "Controlled-Z",
             Placeable::Cp90 => "Ctrl-Phase CS",
@@ -194,6 +244,7 @@ impl Placeable {
             Placeable::Mcm => "Mid-Readout",
             Placeable::CxFeed => "Feedforward X",
             Placeable::CzFeed => "Feedforward Z",
+            Placeable::CsFeed => "Feedforward S",
         }
     }
 
@@ -209,6 +260,9 @@ impl Placeable {
             Placeable::Tdg => "T+",
             Placeable::Ry45 => "Ry+",
             Placeable::RyM45 => "Ry-",
+            Placeable::RxDial => "Rx",
+            Placeable::RyDial => "Ry",
+            Placeable::RzDial => "Rz",
             Placeable::Cnot => "CX",
             Placeable::Cz => "CZ",
             Placeable::Cp90 => "CS",
@@ -224,6 +278,7 @@ impl Placeable {
             Placeable::Mcm => "MCM",
             Placeable::CxFeed => "c->X",
             Placeable::CzFeed => "c->Z",
+            Placeable::CsFeed => "c->S",
         }
     }
 
@@ -239,6 +294,9 @@ impl Placeable {
             Placeable::Tdg => "Spins equator angle -45 deg",
             Placeable::Ry45 => "Tilts globe needle +45 deg",
             Placeable::RyM45 => "Tilts globe needle -45 deg",
+            Placeable::RxDial => "Custom X-axis tilt (-180..+180 deg)",
+            Placeable::RyDial => "Custom Y-axis tilt (-180..+180 deg)",
+            Placeable::RzDial => "Custom Z-phase spin (0ns Virt-Z)",
             Placeable::Cnot => "2 clicks: Control (*) -> flip Target",
             Placeable::Cz => "2 clicks: '-' sign when both are 1",
             Placeable::Cp90 => "2 clicks: +90 deg when both are 1",
@@ -254,6 +312,7 @@ impl Placeable {
             Placeable::Mcm => "Checks rail mid-way into wire c[q]",
             Placeable::CxFeed => "2 clicks: if c[q]==1 -> flip target",
             Placeable::CzFeed => "2 clicks: if c[q]==1 -> sign-flip tgt",
+            Placeable::CsFeed => "2 clicks: if c[q]==1 -> +90 S on tgt",
         }
     }
 
@@ -269,6 +328,7 @@ impl Placeable {
             Placeable::Tdg => "TDG",
             Placeable::Ry45 => "RY45",
             Placeable::RyM45 => "RYM45",
+            Placeable::RxDial | Placeable::RyDial | Placeable::RzDial => "RDIAL",
             Placeable::Cnot => "CNOT",
             Placeable::Cz => "CZ",
             Placeable::Cp90 => "CP90",
@@ -284,6 +344,7 @@ impl Placeable {
             Placeable::Mcm => "MCM",
             Placeable::CxFeed => "CXFEED",
             Placeable::CzFeed => "CZFEED",
+            Placeable::CsFeed => "CSFEED",
         }
     }
 
@@ -292,17 +353,18 @@ impl Placeable {
             Placeable::H => ACCENT_CYAN,
             Placeable::X => ACCENT_RED,
             Placeable::Y => ACCENT_ORANGE,
-            Placeable::Z => ACCENT_TEAL,
+            Placeable::Z | Placeable::RzDial => ACCENT_TEAL,
             Placeable::S | Placeable::Sdg => ACCENT_GREEN,
             Placeable::T | Placeable::Tdg => ACCENT_AMBER,
-            Placeable::Ry45 | Placeable::RyM45 => Color32::from_rgb(125, 211, 252),
+            Placeable::Ry45 | Placeable::RyM45 | Placeable::RyDial => Color32::from_rgb(125, 211, 252),
+            Placeable::RxDial => ACCENT_ORANGE,
             Placeable::Cnot | Placeable::Ccx => ACCENT_PURPLE,
             Placeable::Cz => Color32::from_rgb(192, 132, 252),
             Placeable::Cp90 | Placeable::CpM90 | Placeable::Cp45 | Placeable::CpM45 => ACCENT_TEAL,
             Placeable::Swap | Placeable::Cswap => RAIL_GOLD,
             Placeable::Echo => ACCENT_GREEN,
             Placeable::Drag | Placeable::Isol => ACCENT_ORANGE,
-            Placeable::Mcm | Placeable::CxFeed | Placeable::CzFeed => ACCENT_AMBER,
+            Placeable::Mcm | Placeable::CxFeed | Placeable::CzFeed | Placeable::CsFeed => ACCENT_AMBER,
         }
     }
 
@@ -321,6 +383,10 @@ impl Placeable {
     }
 }
 
+fn is_zero_i32(v: &i32) -> bool {
+    *v == 0
+}
+
 /// Concrete gate instance placed in a specific nanosecond column `col`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlacedOp {
@@ -331,6 +397,9 @@ pub struct PlacedOp {
     /// `qubits[2]` = target / swap-B (for 3Q).
     pub qubits: [usize; 3],
     pub fixed: bool,
+    /// Optional rotation angle in tenths of a degree (`-1800..=1800`) for `RxDial`/`RyDial`/`RzDial`.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub angle_tenths: i32,
 }
 
 impl PlacedOp {
@@ -340,6 +409,17 @@ impl PlacedOp {
             kind,
             qubits: [q, q, q],
             fixed,
+            angle_tenths: if kind.is_angle_dial() { 450 } else { 0 },
+        }
+    }
+
+    pub fn dial(col: usize, kind: Placeable, q: usize, angle_tenths: i32, fixed: bool) -> Self {
+        Self {
+            col,
+            kind,
+            qubits: [q, q, q],
+            fixed,
+            angle_tenths: angle_tenths.clamp(-1800, 1800),
         }
     }
 
@@ -349,6 +429,7 @@ impl PlacedOp {
             kind,
             qubits: [q0, q1, q1],
             fixed,
+            angle_tenths: 0,
         }
     }
 
@@ -358,7 +439,12 @@ impl PlacedOp {
             kind,
             qubits: [q0, q1, q2],
             fixed,
+            angle_tenths: 0,
         }
+    }
+
+    pub fn angle_degrees(&self) -> f64 {
+        (self.angle_tenths as f64) * 0.1
     }
 
     pub fn active_qubits(&self) -> &[usize] {
@@ -541,6 +627,34 @@ pub enum TargetSpec {
         label: String,
         min_fidelity: f64,
     },
+    /// Elitzur-Vaidman Counterfactual Bomb Tester (`Level 29`): requires empty dud crate to flip `q[qubit]`
+    /// to `|1>` (`>= 99%`) while live `PhaseBomb` crate survives unexploded on `|0>` (`>= min_safe_prob`).
+    BombTester {
+        label: String,
+        qubit: usize,
+        min_safe_prob: f64,
+    },
+    /// Combined probability across multiple winning basis bitstrings (e.g. `QAOA` MaxCut `|010> + |101>`).
+    BasisSubsetProbability {
+        label: String,
+        measured_qubits: Vec<usize>,
+        target_bitstrings: Vec<usize>,
+        min_prob: f64,
+    },
+    /// `T`-Gate Magic State Injection verifier (`Level 31`): checks across all 4 tomographic probes (`|0>, |1>, |+>, |+i>`)
+    /// that `data_qubit` receives an exact `+45 deg` `T` rotation across every mid-circuit measurement branch!
+    MagicStateInjection {
+        label: String,
+        data_qubit: usize,
+        min_fidelity: f64,
+    },
+    /// `[[4,2,2]]` Transversal Logical Gate verifier (`Level 32`): checks that the encoded block executes
+    /// the target logical unitary `expected_terms` when fault-free AND still catches all 8 single-rail X/Z faults!
+    LogicalGate422 {
+        label: String,
+        expected_terms: Vec<(usize, f64, f64)>,
+        min_fidelity: f64,
+    },
     /// Free-Build Sandbox mode (exploratory readout, always displays live fidelity/entropy).
     Sandbox,
 }
@@ -556,7 +670,11 @@ impl TargetSpec {
             | TargetSpec::ShorPeriod4Spectrum { label, .. }
             | TargetSpec::SwapTest { label, .. }
             | TargetSpec::SubregisterBellPair { label, .. }
-            | TargetSpec::ErrorDetect422 { label, .. } => label.as_str(),
+            | TargetSpec::ErrorDetect422 { label, .. }
+            | TargetSpec::BombTester { label, .. }
+            | TargetSpec::BasisSubsetProbability { label, .. }
+            | TargetSpec::MagicStateInjection { label, .. }
+            | TargetSpec::LogicalGate422 { label, .. } => label.as_str(),
             TargetSpec::Sandbox => "SANDBOX EXPLORER",
         }
     }

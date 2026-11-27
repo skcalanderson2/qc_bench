@@ -1,4 +1,4 @@
-//! 60 Hz Cryogenic QPU Pulse Simulator (`ChipSim`), multi-probe verifier, Undo/Redo, and 29-lab test suite.
+//! 60 Hz Cryogenic QPU Pulse Simulator (`ChipSim`), multi-probe verifier, Undo/Redo, and 33-lab test suite.
 
 use crate::levels::build_levels;
 use crate::model::*;
@@ -103,6 +103,8 @@ pub struct ChipSim {
     pub colorblind_mode: bool,
 
     // Telemetry history & diagnostics
+    pub dial_angle_tenths: i32,
+    pub bloch_trails: Vec<Vec<(f32, f32, f32)>>,
     pub fidelity_trace: Vec<f32>,
     pub coherence_trace: Vec<f32>,
     pub last_fidelity: f64,
@@ -187,6 +189,8 @@ impl ChipSim {
             align_preview: true,
             erase_mode: false,
             colorblind_mode: false,
+            dial_angle_tenths: 450,
+            bloch_trails: Vec::new(),
             fidelity_trace: Vec::new(),
             coherence_trace: Vec::new(),
             last_fidelity: 0.0,
@@ -270,6 +274,11 @@ impl ChipSim {
             .iter()
             .copied()
             .find(|p| self.inventory.get(p).copied().unwrap_or(0) > 0);
+        self.dial_angle_tenths = match idx {
+            29 => 300, // +30.0 deg for Elitzur-Vaidman 6-step Bomb Tester
+            30 => 600, // +60.0 deg for QAOA MaxCut mixer
+            _ => 450,
+        };
         self.pending_col = None;
         self.pending_qubits.clear();
         self.hint_tier = 0;
@@ -968,6 +977,37 @@ impl ChipSim {
         used_cols.len()
     }
 
+    /// Computes critical-path superconducting QPU duration in nanoseconds (`0ns` for Virtual-Z)
+    /// and the number of zero-duration Virtual-Z (`Z` / `RzDial`) frame updates on the chip.
+    pub fn physical_schedule_ns(&self) -> (u32, usize) {
+        let mut total_ns = 0u32;
+        let mut virt_z_count = 0usize;
+        for o in &self.ops {
+            if o.kind.pulse_ns() == 0 {
+                virt_z_count += 1;
+            }
+        }
+        for c in 0..self.num_cols {
+            let mut col_ns = 0u32;
+            for o in self.ops.iter().filter(|o| o.col == c) {
+                col_ns = col_ns.max(o.kind.pulse_ns());
+            }
+            if self.fixed_blocks.iter().any(|b| b.col == c) {
+                col_ns = col_ns.max(180);
+            }
+            total_ns += col_ns;
+        }
+        (total_ns, virt_z_count)
+    }
+
+    fn make_single_op(&self, col: usize, kind: Placeable, q: usize, fixed: bool) -> PlacedOp {
+        if kind.is_angle_dial() {
+            PlacedOp::dial(col, kind, q, self.dial_angle_tenths, fixed)
+        } else {
+            PlacedOp::single(col, kind, q, fixed)
+        }
+    }
+
     fn push_undo(&mut self) {
         self.write_board_to_sandbox_bp();
         if self.undo_stack.len() >= MAX_UNDO {
@@ -1130,7 +1170,8 @@ impl ChipSim {
             return;
         }
         let is_classical_ctrl_click =
-            matches!(kind, Placeable::CxFeed | Placeable::CzFeed) && self.pending_qubits.is_empty();
+            matches!(kind, Placeable::CxFeed | Placeable::CzFeed | Placeable::CsFeed)
+                && self.pending_qubits.is_empty();
         if (!is_classical_ctrl_click && self.cell_hazard(col, q) == Some(CellHazard::OfflineSlot))
             || self.fixed_block_at(col, q).is_some()
         {
@@ -1151,7 +1192,8 @@ impl ChipSim {
         let arity = kind.arity();
         if arity == 1 {
             self.cancel_pending();
-            self.commit_op(PlacedOp::single(col, kind, q, false), unlimited);
+            let op = self.make_single_op(col, kind, q, false);
+            self.commit_op(op, unlimited);
             return;
         }
 
@@ -1425,10 +1467,11 @@ impl ChipSim {
                     return;
                 }
                 let unlimited = self.sandbox_mode && !self.challenge_mode;
-                if self
-                    .op_at(col, q)
-                    .is_some_and(|existing| !existing.fixed && existing.kind == kind)
-                {
+                if self.op_at(col, q).is_some_and(|existing| {
+                    !existing.fixed
+                        && existing.kind == kind
+                        && (!kind.is_angle_dial() || existing.angle_tenths == self.dial_angle_tenths)
+                }) {
                     return;
                 }
                 if !unlimited && self.inventory.get(&kind).copied().unwrap_or(0) == 0 {
@@ -1470,7 +1513,8 @@ impl ChipSim {
                         *cnt = cnt.saturating_sub(1);
                     }
                 }
-                self.ops.push(PlacedOp::single(col, kind, q, false));
+                let new_op = self.make_single_op(col, kind, q, false);
+                self.ops.push(new_op);
                 if unlimited && col + 1 >= self.num_cols && self.num_cols < MAX_COLS {
                     self.num_cols += 2;
                 }
@@ -1532,13 +1576,16 @@ impl ChipSim {
                     | Placeable::T
                     | Placeable::Tdg
                     | Placeable::Z
+                    | Placeable::RzDial
                     | Placeable::Cp90
                     | Placeable::CpM90
                     | Placeable::Cp45
                     | Placeable::CpM45 => SfxEvent::Phase,
                     Placeable::Swap | Placeable::Cswap => SfxEvent::Swap,
                     Placeable::Echo | Placeable::Drag | Placeable::Isol => SfxEvent::Echo,
-                    Placeable::Mcm | Placeable::CxFeed | Placeable::CzFeed => SfxEvent::Readout,
+                    Placeable::Mcm | Placeable::CxFeed | Placeable::CzFeed | Placeable::CsFeed => {
+                        SfxEvent::Readout
+                    }
                     _ => SfxEvent::Gate1Q,
                 };
                 self.pending_sfx.push(sfx);
@@ -1552,7 +1599,7 @@ impl ChipSim {
             .map(|&(_, q, h)| (q, h))
             .collect();
         for (q, haz) in col_hazards {
-            let has_gate = col_ops.iter().any(|o| o.touches_qubit(q) && o.kind != Placeable::Z);
+            let has_gate = col_ops.iter().any(|o| o.touches_qubit(q) && o.kind.pulse_ns() > 0);
             reg.apply_hazard(q, haz, has_gate);
             if emit_fx && haz != CellHazard::OfflineSlot {
                 self.spawn_burst(col as f32, q as f32, haz.color(), 6);
@@ -1591,18 +1638,29 @@ impl ChipSim {
         }
     }
 
-    /// Recomputes full end-to-end preview register, per-column fidelity trace, and shot histogram.
+    /// Recomputes full end-to-end preview register, per-column Bloch trails, fidelity trace, and shot histogram.
     pub fn recompute_preview(&mut self) {
         let mut reg = QuantumRegister::from_inits(&self.init_states, 4);
         let target = self.active_target();
         let mut f_trace = Vec::with_capacity(self.num_cols + 1);
         let mut c_trace = Vec::with_capacity(self.num_cols + 1);
+        let mut trails: Vec<Vec<(f32, f32, f32)>> = (0..self.num_qubits)
+            .map(|_| Vec::with_capacity(self.num_cols + 1))
+            .collect();
 
+        for (q, tr) in trails.iter_mut().enumerate() {
+            let b = reg.qubit_bloch(q);
+            tr.push((b.x as f32, b.y as f32, b.z as f32));
+        }
         f_trace.push(self.instant_metric_for_reg(&reg, &target) as f32);
         c_trace.push(reg.coherence as f32);
 
         for c in 0..self.num_cols {
             self.execute_column_on(c, &mut reg, 0, false);
+            for (q, tr) in trails.iter_mut().enumerate() {
+                let b = reg.qubit_bloch(q);
+                tr.push((b.x as f32, b.y as f32, b.z as f32));
+            }
             f_trace.push(self.instant_metric_for_reg(&reg, &target) as f32);
             c_trace.push(reg.coherence as f32);
         }
@@ -1611,8 +1669,30 @@ impl ChipSim {
         self.last_chsh_s = s_val;
         self.sampled_shots = reg.sample_shots(1024, self.sample_seed);
         self.preview_reg = reg;
+        self.bloch_trails = trails;
         self.fidelity_trace = f_trace;
         self.coherence_trace = c_trace;
+    }
+
+    /// Breadcrumb trail slice `(bx, by, bz)` for qubit `q` matching the currently displayed register!
+    pub fn displayed_bloch_trail(&self, q: usize) -> &[(f32, f32, f32)] {
+        let Some(full) = self.bloch_trails.get(q) else {
+            return &[];
+        };
+        if self.sim_active {
+            let upto = match self.pulse_col_applied {
+                None => 1,
+                Some(c) => (c + 2).min(full.len()),
+            };
+            &full[..upto]
+        } else if self.sim_state == SimState::Success
+            || self.sim_state == SimState::Failed
+            || self.align_preview
+        {
+            full.as_slice()
+        } else {
+            &full[..full.len().min(1)]
+        }
     }
 
     /// Active quantum register to display in scopes & Bloch array.
@@ -1737,6 +1817,28 @@ impl ChipSim {
         Some((self.pulse_frame as f32) / (FRAMES_PER_COL as f32))
     }
 
+    /// Simulates the empty dud-crate reference run (without `PhaseBomb` sensors) for Level 29.
+    fn dud_crate_p1(&self, qubit: usize) -> f64 {
+        let mut reg = QuantumRegister::from_inits(&self.init_states, 0);
+        for c in 0..self.num_cols {
+            for blk in self.fixed_blocks.iter().filter(|b| b.col == c) {
+                reg.apply_fixed_block(blk, 0);
+            }
+            let mut col_ops: Vec<PlacedOp> = self.ops.iter().copied().filter(|o| o.col == c).collect();
+            col_ops.sort_by_key(|o| o.qubits[0]);
+            for op in &col_ops {
+                reg.apply_placed_op(op);
+            }
+            for &(hc, hq, haz) in &self.hazards {
+                if hc == c && haz != CellHazard::PhaseBomb {
+                    let has_gate = col_ops.iter().any(|o| o.touches_qubit(hq) && o.kind.pulse_ns() > 0);
+                    reg.apply_hazard(hq, haz, has_gate);
+                }
+            }
+        }
+        reg.qubit_bloch(qubit).p1
+    }
+
     fn instant_metric_for_reg(&self, reg: &QuantumRegister, target: &TargetSpec) -> f64 {
         match target {
             TargetSpec::FullState { terms, .. } => reg.fidelity_with_full_state(terms),
@@ -1770,6 +1872,30 @@ impl ChipSim {
             TargetSpec::ErrorDetect422 { .. } => {
                 // Live preview tracks clean decoding back to |+>|1>|0>|0> = (|0100> + |1100>)/sqrt(2)
                 reg.fidelity_with_full_state(&[(0b0100, 1.0, 0.0), (0b1100, 1.0, 0.0)])
+            }
+            TargetSpec::BombTester { qubit, .. } => {
+                let dud_p1 = self.dud_crate_p1(*qubit);
+                let p0 = (1.0 - reg.qubit_bloch(*qubit).p1).clamp(0.0, 1.0);
+                let safe_p0 = (1.0 - reg.bomb_exploded_prob) * p0;
+                (dud_p1 * safe_p0).clamp(0.0, 1.0)
+            }
+            TargetSpec::BasisSubsetProbability {
+                measured_qubits,
+                target_bitstrings,
+                ..
+            } => target_bitstrings
+                .iter()
+                .map(|&bits| reg.subregister_probability(measured_qubits, bits))
+                .sum::<f64>()
+                .clamp(0.0, 1.0),
+            TargetSpec::MagicStateInjection { data_qubit, .. } => {
+                let mut ref_reg = QuantumRegister::from_inits(&[InitState::ProbePsi], 4);
+                ref_reg.apply_phase(0, std::f64::consts::FRAC_PI_4);
+                let ref_amps = ref_reg.representative_amplitudes();
+                reg.fidelity_with_single_qubit(*data_qubit, ref_amps[0], ref_amps[1])
+            }
+            TargetSpec::LogicalGate422 { expected_terms, .. } => {
+                reg.fidelity_with_full_state(expected_terms)
             }
             TargetSpec::Sandbox => reg.coherence,
         }
@@ -2089,6 +2215,181 @@ impl ChipSim {
                 };
                 (ok, overall, msg)
             }
+            TargetSpec::BombTester {
+                qubit,
+                min_safe_prob,
+                ..
+            } => {
+                let dud_p1 = self.dud_crate_p1(qubit);
+                let p0 = (1.0 - self.live_reg.qubit_bloch(qubit).p1).clamp(0.0, 1.0);
+                let safe_p0 = (1.0 - self.live_reg.bomb_exploded_prob) * p0;
+                let boom_p = self.live_reg.bomb_exploded_prob;
+                let ok = dud_p1 >= 0.98 && safe_p0 >= min_safe_prob;
+                let metric = dud_p1 * safe_p0;
+                let msg = if ok {
+                    format!(
+                        "BOMB TESTER SOLVED! Dud crates flip {:.0}% to |1>, while live bombs stay {:.1}% unexploded on |0>!",
+                        dud_p1 * 100.0,
+                        safe_p0 * 100.0
+                    )
+                } else if dud_p1 < 0.98 {
+                    format!(
+                        "Empty dud crate only reached {:.1}% |1> (need 99%+) — your Ry tilts must add up to 180 deg!",
+                        dud_p1 * 100.0
+                    )
+                } else {
+                    format!(
+                        "BOOM ({:.1}% exploded, only {:.1}% safe on |0>; need {:.0}%+) — use 6 gentle +30 deg Dial Ry steps!",
+                        boom_p * 100.0,
+                        safe_p0 * 100.0,
+                        min_safe_prob * 100.0
+                    )
+                };
+                (ok, metric, msg)
+            }
+            TargetSpec::BasisSubsetProbability {
+                measured_qubits,
+                target_bitstrings,
+                min_prob,
+                ..
+            } => {
+                let prob: f64 = target_bitstrings
+                    .iter()
+                    .map(|&bits| self.live_reg.subregister_probability(&measured_qubits, bits))
+                    .sum::<f64>()
+                    .clamp(0.0, 1.0);
+                let ok = prob >= min_prob;
+                let width = measured_qubits.len();
+                let labels: Vec<String> = target_bitstrings
+                    .iter()
+                    .map(|b| format!("|{b:0width$b}>"))
+                    .collect();
+                let joined = labels.join(" + ");
+                let msg = if ok {
+                    format!(
+                        "QAOA MAXCUT SOLVED! Optimal split {joined} reached {:.1}% (up from 25% random)!",
+                        prob * 100.0
+                    )
+                } else {
+                    format!(
+                        "Optimal split {joined} is at {:.1}% (need {:.0}%+) — apply Dial Rx(+60 deg) on all 3 rails!",
+                        prob * 100.0,
+                        min_prob * 100.0
+                    )
+                };
+                (ok, prob, msg)
+            }
+            TargetSpec::MagicStateInjection {
+                data_qubit,
+                min_fidelity,
+                ..
+            } => {
+                let mut worst_fid = 1.0_f64;
+                let mut worst_probe = "|0>";
+                for probe in 0..4 {
+                    let mut ref_reg = QuantumRegister::from_inits(&[InitState::ProbePsi], probe);
+                    ref_reg.apply_phase(0, std::f64::consts::FRAC_PI_4);
+                    let ref_amps = ref_reg.representative_amplitudes();
+
+                    let mut test_inits = self.init_states.clone();
+                    if data_qubit < test_inits.len() {
+                        test_inits[data_qubit] = InitState::ProbePsi;
+                    }
+                    let mut reg = QuantumRegister::from_inits(&test_inits, probe);
+                    for c in 0..self.num_cols {
+                        self.execute_column_on(c, &mut reg, 0, false);
+                    }
+                    let fid = reg.fidelity_with_single_qubit(data_qubit, ref_amps[0], ref_amps[1]);
+                    if fid < worst_fid {
+                        worst_fid = fid;
+                        worst_probe = ["|0>", "|1>", "|+>", "|+i>"][probe];
+                    }
+                }
+                let ok = worst_fid >= min_fidelity;
+                let msg = if ok {
+                    format!(
+                        "MAGIC STATE INJECTED! Exact +45 deg T|psi> teleported onto q[{data_qubit}] ({:.1}% across all probes & branches)!",
+                        worst_fid * 100.0
+                    )
+                } else {
+                    format!(
+                        "Probe {worst_probe} only reached {:.1}% T|psi> match (need {:.0}%+) — wire CNOT(q0->q1), MCM(q1), AND c->S(q1->q0)!",
+                        worst_fid * 100.0,
+                        min_fidelity * 100.0
+                    )
+                };
+                (ok, worst_fid, msg)
+            }
+            TargetSpec::LogicalGate422 {
+                expected_terms,
+                min_fidelity,
+                ..
+            } => {
+                let mut reg_clean = QuantumRegister::from_inits(&self.init_states, 0);
+                for c in 0..self.num_cols {
+                    self.execute_column_on(c, &mut reg_clean, 0, false);
+                }
+                let clean_fid = reg_clean.fidelity_with_full_state(&expected_terms);
+
+                let mut worst_x_alarm = 1.0_f64;
+                let mut worst_fault_lbl = "";
+                for (f_case, lbl) in [
+                    (1, "X on q[0]"),
+                    (2, "X on q[1]"),
+                    (3, "X on q[2]"),
+                    (4, "X on q[3]"),
+                ] {
+                    let mut reg = QuantumRegister::from_inits(&self.init_states, 0);
+                    for c in 0..self.num_cols {
+                        self.execute_column_on(c, &mut reg, f_case, false);
+                    }
+                    let p_alarm = reg.subregister_probability(&[2], 1);
+                    if p_alarm < worst_x_alarm {
+                        worst_x_alarm = p_alarm;
+                        worst_fault_lbl = lbl;
+                    }
+                }
+
+                let mut worst_z_alarm = 1.0_f64;
+                for (f_case, lbl) in [
+                    (5, "Z on q[0]"),
+                    (6, "Z on q[1]"),
+                    (7, "Z on q[2]"),
+                    (8, "Z on q[3]"),
+                ] {
+                    let mut reg = QuantumRegister::from_inits(&self.init_states, 0);
+                    for c in 0..self.num_cols {
+                        self.execute_column_on(c, &mut reg, f_case, false);
+                    }
+                    let p_alarm = reg.subregister_probability(&[3], 1);
+                    if p_alarm < worst_z_alarm {
+                        worst_z_alarm = p_alarm;
+                        worst_fault_lbl = lbl;
+                    }
+                }
+
+                let overall = clean_fid.min(worst_x_alarm).min(worst_z_alarm);
+                let ok = overall >= min_fidelity;
+                let msg = if ok {
+                    format!(
+                        "FAULT-TOLERANT LOGIC VERIFIED! Logical CZ + Z_0 {:.0}% exact AND all 8 single-rail X/Z glitches caught 100%!",
+                        clean_fid * 100.0
+                    )
+                } else if clean_fid < min_fidelity {
+                    format!(
+                        "Decoded logical state match is {:.1}% (need {:.0}%+) — pair CZ(0,1)+CZ(2,3) and Z(0)+Z(3) inside t5-t6!",
+                        clean_fid * 100.0,
+                        min_fidelity * 100.0
+                    )
+                } else {
+                    format!(
+                        "Glitch '{}' only rang the syndrome alarm {:.1}% of the time (need 99%+).",
+                        worst_fault_lbl,
+                        overall * 100.0
+                    )
+                };
+                (ok, overall, msg)
+            }
         }
     }
 
@@ -2384,10 +2685,11 @@ impl ChipSim {
       <div class="recipient">{esc_name}</div>
       <p class="body-copy">
         Has successfully built, tested, and verified quantum circuits across the
-        <strong>Lab 0 Symbols Primer</strong> and all <strong>5 Acts (Levels 1–28)</strong>:
+        <strong>Lab 0 Symbols Primer</strong> and all <strong>6 Acts (Levels 1–32)</strong>:
         Superposition &amp; Wave Interference, Entanglement &amp; Quantum Teleportation,
         Grover's Search &amp; Shor's Period-Finding Core, Superconducting Chip Routing,
-        Quantum Error Correction, VQE Chemistry, Entanglement Swapping, and Quantum Phase Estimation.
+        Quantum Error Correction, VQE Chemistry, Entanglement Swapping, Quantum Phase Estimation,
+        Counterfactual Zeno Sensing, QAOA Optimization, Magic State Injection, and Transversal Fault-Tolerant Logic.
       </p>
       <div class="metrics">
         <div class="pill">
@@ -2599,12 +2901,12 @@ mod tests {
     }
 
     #[test]
-    fn all_29_campaign_labs_fail_empty_and_pass_with_3_stars() {
+    fn all_33_campaign_labs_fail_empty_and_pass_with_3_stars() {
         let mut sim = ChipSim::new();
-        assert_eq!(sim.levels.len(), 29);
+        assert_eq!(sim.levels.len(), 33);
 
-        // Verify Lab 0 + Levels 1..28 ALL fail when fired empty (zero trivial auto-wins!)
-        for idx in 0..29 {
+        // Verify Lab 0 + Levels 1..32 ALL fail when fired empty (zero trivial auto-wins!)
+        for idx in 0..33 {
             sim.load_level(idx);
             run_to_completion(&mut sim);
             assert_eq!(
@@ -2949,8 +3251,64 @@ mod tests {
         assert_eq!(sim.sim_state, SimState::Success, "L28: {}", sim.status_msg);
         assert_eq!(sim.level_stars[&28], 3);
 
-        assert_eq!(sim.completed_levels.len(), 29);
-        assert_eq!(sim.total_stars(), 87);
+        // L29: Seeing in the Dark (Elitzur-Vaidman Bomb Tester)
+        sim.load_level(29);
+        assert_eq!(sim.dial_angle_tenths, 300);
+        // Coarse 4x +45 deg tilts only survive 53.1% (< 64%) and must fail!
+        for c in [0, 2, 4, 6] {
+            place_1q(&mut sim, c, Placeable::Ry45, 0);
+        }
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Failed, "Coarse 4x45 deg must fail 64% safe threshold!");
+        // Reset and place 6x Dial Ry(+30.0 deg) -> 66.0% unexploded safe detection!
+        sim.load_level(29);
+        for c in [0, 2, 4, 6, 8, 10] {
+            place_1q(&mut sim, c, Placeable::RyDial, 0);
+        }
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L29: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&29], 3);
+        assert!(sim.bloch_trails[0].len() >= 12);
+
+        // L30: Graph Puzzle Optimizer (QAOA MaxCut on 0-1-2)
+        sim.load_level(30);
+        assert_eq!(sim.dial_angle_tenths, 600);
+        for q in 0..3 {
+            place_1q(&mut sim, 7, Placeable::RxDial, q);
+        }
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L30: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&30], 3);
+
+        // L31: Teleporting a Gate (T-Gate Magic State Injection)
+        sim.load_level(31);
+        place_2q(&mut sim, 2, Placeable::Cnot, 0, 1);
+        place_1q(&mut sim, 3, Placeable::Mcm, 1);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Failed, "Magic injection without c->S fix must fail!");
+        place_2q(&mut sim, 5, Placeable::CsFeed, 1, 0);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L31: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&31], 3);
+
+        // L32: Protected Logical Gate ([[4,2,2]] Transversal CZ + Virtual-Z Finale)
+        sim.load_level(32);
+        place_2q(&mut sim, 5, Placeable::Cz, 0, 1);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Failed, "Unpaired physical CZ must break [[4,2,2]] codespace!");
+        place_2q(&mut sim, 5, Placeable::Cz, 2, 3);
+        let (ns_before_z, vz_before) = sim.physical_schedule_ns();
+        place_1q(&mut sim, 6, Placeable::Z, 0);
+        place_1q(&mut sim, 6, Placeable::Z, 3);
+        let (ns_after_z, vz_after) = sim.physical_schedule_ns();
+        assert_eq!(ns_before_z, ns_after_z, "Virtual-Z gates must add 0ns physical pulse duration!");
+        assert_eq!(vz_after, vz_before + 2);
+        run_to_completion(&mut sim);
+        assert_eq!(sim.sim_state, SimState::Success, "L32: {}", sim.status_msg);
+        assert_eq!(sim.level_stars[&32], 3);
+
+        assert_eq!(sim.completed_levels.len(), 33);
+        assert_eq!(sim.total_stars(), 99);
     }
 
     #[test]

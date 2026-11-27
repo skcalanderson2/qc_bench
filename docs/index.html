@@ -761,9 +761,19 @@
       border: 1px solid var(--accent-red);
       background: color-mix(in oklab, var(--accent-red) 18%, var(--bg-surface));
       color: var(--text-primary);
+      text-decoration: none;
       font-weight: 700;
       font-size: 0.82rem;
       cursor: pointer;
+    }
+
+    a.vid-play-btn {
+      border-color: var(--accent-cyan);
+      background: color-mix(in oklab, var(--accent-cyan) 16%, var(--bg-surface));
+    }
+
+    a.vid-play-btn:hover {
+      background: color-mix(in oklab, var(--accent-cyan) 28%, var(--bg-surface));
     }
 
     .vid-play-btn:hover {
@@ -838,7 +848,8 @@
               from a plain-English <strong>Lab 0 Symbols Primer</strong> (<code>|0&gt;</code>, <code>|1&gt;</code>, <code>|+&gt;</code>, Bloch globes)
               all the way through Bell entanglement, Quantum Teleportation, Grover's Search, Shor's Period-Finding QFT+,
               superconducting SWAP compilation, 3-Qubit &amp; <code>[[4,2,2]]</code> Quantum Error Correction, VQE Chemistry,
-              Entanglement Swapping, and Quantum Phase Estimation.
+              Entanglement Swapping, Quantum Phase Estimation, Counterfactual Zeno Bomb Testing, QAOA Optimization,
+              Magic State Injection, and Transversal Fault-Tolerant Logic.
             </p>
             <a class="btn-play-web" href="./play/">
               <span>▶ Play QC Bench in Browser (WebAssembly)</span>
@@ -847,7 +858,7 @@
               <span class="badge">✓ Instant Play in Browser (WASM)</span>
               <span class="badge">✓ macOS Universal Signed &amp; Notarized</span>
               <span class="badge">✓ Windows 10/11 (x64) Native App</span>
-              <span class="badge">✓ 29/29 Video Guides • OpenQASM 3.0 Import &amp; Export</span>
+              <span class="badge">✓ 33 Labs (Acts I–VI) • 29 Video Guides • OpenQASM 3.0</span>
             </div>
           </div>
 
@@ -1010,7 +1021,7 @@
       </section>
 
       <section class="block" aria-labelledby="curriculum-heading">
-        <h2 id="curriculum-heading">Lab 0 Primer + 28 Quantum Computing Labs (Acts I–V) + Sandbox</h2>
+        <h2 id="curriculum-heading">Lab 0 Primer + 32 Quantum Computing Labs (Acts I–VI) + Sandbox</h2>
         <div class="cards">
           <article class="card">
             <span class="tag">LAB 0 &amp; ACT I (LEVELS 1–6)</span>
@@ -1038,21 +1049,21 @@
             <p>Tune a two-orbital hydrogen (<code>H2</code>) ground state with <code>VQE</code>, link non-touching outer rails via Entanglement Swapping, guard two data qubits at once with the <code>[[4,2,2]]</code> code, and measure mystery angles with Quantum Phase Estimation (<code>QPE</code>).</p>
           </article>
           <article class="card">
-            <span class="tag">SANDBOX &amp; CLASSROOM</span>
-            <h3>Educator Challenges &amp; OpenQASM Studio</h3>
-            <p>Build up to 8-qubit circuits in Free-Build Sandbox, import/export standard <code>OPENQASM 3.0</code>, or publish custom <code>#challenge=</code> assignments with gate budgets and tamper-evident <code>QCC-</code> student verification codes.</p>
+            <span class="tag">ACT VI (LEVELS 29–32) &amp; SANDBOX</span>
+            <h3>Bomb Tester, QAOA, Magic |T&gt; &amp; Transversal Logic</h3>
+            <p>Detect hair-trigger sensors unexploded via Quantum Zeno <code>Ry(+30)</code> dials, solve MaxCut with <code>QAOA</code>, teleport <code>T</code> gates via <code>c-&gt;S</code> feedforward, compute transversally inside <code>[[4,2,2]]</code> with <code>0ns</code> Virtual-Z, or author <code>#challenge=</code> classroom labs.</p>
           </article>
         </div>
       </section>
 
       <section class="block" aria-labelledby="videos-heading">
-        <h2 id="videos-heading">29 Plain-English Lab Video Guides (Lab 0 + Levels 1–28)</h2>
+        <h2 id="videos-heading">33-Lab Curriculum Explorer &amp; 29 Video Guides (Acts I–VI)</h2>
         <p class="lead">
-          Every lab includes a short, no-spoiler 1080p conceptual guide explaining the quantum symbols, 3D Bloch compass, and circuit flow in everyday language—playable right here or inside the app with <code>[V]</code>.
+          Browse every lab across Acts I–VI—with no-spoiler 1080p conceptual video guides explaining the quantum symbols, 3D Bloch compass trails, and circuit flow in everyday language, playable right here or inside the app with <code>[V]</code>.
         </p>
         <div class="curriculum-toolbar">
           <button type="button" class="btn-accordion-toggle" commandfor="video-curriculum-root" command="--toggle-all" aria-expanded="false">
-            <span class="expand-lbl">Expand all 5 Acts</span>
+            <span class="expand-lbl">Expand all 6 Acts</span>
             <span class="collapse-lbl">Collapse all Acts</span>
           </button>
           <a class="nav-link" id="yt-playlist-link" href="https://www.youtube.com/playlist?list=PLSA2BTNMzFZY" target="_blank" rel="noopener noreferrer">▶ Full YouTube Playlist (29 Guides)</a>
@@ -1156,13 +1167,24 @@
         },
         {
           pill: "ACT V",
-          label: "NISQ Chemistry, Entanglement Swapping, [[4,2,2]] & QPE Finale (Levels 25–28)",
+          label: "NISQ Chemistry, Entanglement Swapping, [[4,2,2]] & QPE (Levels 25–28)",
           open: false,
           labs: [
             [25, "Level 25: Molecule Energy Tuner (VQE)", "Tuning an Ry(-45) + CNOT dial to find a hydrogen molecule's lowest energy.", "bDYrRbuUugs"],
             [26, "Level 26: Linking Strangers (Entanglement Swap)", "Entangling outer rails that never touch via middle-partner Bell readout.", "eDmL3gOv3HY"],
             [27, "Level 27: Dual-Qubit Alarm ([[4,2,2]] Code)", "Packing two logical qubits into four rails to catch any X or Z glitch.", "w8Pnz9CvRnw"],
             [28, "Level 28: The Quantum Protractor (QPE)", "Measuring a mystery gate's 5/8 turn angle onto a 3-qubit binary dial.", "J46oEu_UnOo"]
+          ]
+        },
+        {
+          pill: "ACT VI",
+          label: "Counterfactual Bomb Tester, QAOA, Magic |T> & Transversal Logic (Levels 29–32)",
+          open: false,
+          labs: [
+            [29, "Level 29: Seeing in the Dark (Bomb Tester)", "Detecting a hair-trigger sensor unexploded 66% of the time with 6 gentle +30 deg Dial Ry nudges.", ""],
+            [30, "Level 30: Graph Puzzle Optimizer (QAOA)", "Applying a tunable Rx(+60 deg) mixer across 3 rails to spotlight MaxCut teams |010> and |101>.", ""],
+            [31, "Level 31: Teleporting a Gate (Magic |T>)", "Injecting a +45 deg T rotation onto |psi> from a |T> helper state via CNOT, MCM, and c->S.", ""],
+            [32, "Level 32: Protected Logical Gate ([[4,2,2]])", "Running Logical CZ + 0ns Virtual-Z inside the [[4,2,2]] vault while catching all 8 glitches.", ""]
           ]
         }
       ];
@@ -1229,24 +1251,36 @@
             p.textContent = desc;
 
             const ftr = document.createElement("footer");
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "vid-play-btn";
-            btn.textContent = "▶ Watch Guide";
-            btn.addEventListener("click", () => openVideo(title, desc, ytId));
+            if (ytId) {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "vid-play-btn";
+              btn.textContent = "▶ Watch Guide";
+              btn.addEventListener("click", () => openVideo(title, desc, ytId));
 
-            const ext = document.createElement("a");
-            ext.className = "vid-ext-link";
-            ext.href = `https://youtu.be/${encodeURIComponent(ytId)}`;
-            ext.target = "_blank";
-            ext.rel = "noopener noreferrer";
-            ext.textContent = "YouTube";
-            const sr = document.createElement("span");
-            sr.className = "sr-only";
-            sr.textContent = ` — ${title}`;
-            ext.appendChild(sr);
+              const ext = document.createElement("a");
+              ext.className = "vid-ext-link";
+              ext.href = `https://youtu.be/${encodeURIComponent(ytId)}`;
+              ext.target = "_blank";
+              ext.rel = "noopener noreferrer";
+              ext.textContent = "YouTube";
+              const sr = document.createElement("span");
+              sr.className = "sr-only";
+              sr.textContent = ` — ${title}`;
+              ext.appendChild(sr);
 
-            ftr.append(btn, ext);
+              ftr.append(btn, ext);
+            } else {
+              const playLink = document.createElement("a");
+              playLink.className = "vid-play-btn";
+              playLink.href = "./play/";
+              playLink.textContent = "▶ Play Lab in Browser";
+              const sr = document.createElement("span");
+              sr.className = "sr-only";
+              sr.textContent = ` — ${title}`;
+              playLink.appendChild(sr);
+              ftr.appendChild(playLink);
+            }
             card.append(hdr, p, ftr);
             grid.appendChild(card);
           }

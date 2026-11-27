@@ -1440,6 +1440,190 @@ def build_lab_scripts() -> List[LabScript]:
                 "Press Space to complete all twenty-nine QC Bench labs and claim your updated Mastery Certificate!",
             ],
         ),
+
+        # ---------------- LEVEL 29 ----------------
+        LabScript(
+            num=29,
+            slug="seeing_in_the_dark_bomb_tester",
+            title="Seeing in the Dark (Bomb Tester)",
+            subtitle="Elitzur-Vaidman & Quantum Zeno Effect",
+            act_label="ACT VI • QUANTUM COUNTERFACTUALS",
+            concept_tag="QUANTUM ZENO • +30 DEG DIAL RY NUDGES",
+            num_qubits=1,
+            inits=["|0>"],
+            fixed_items=[(1, 0, 0, "BOMB", RED), (3, 0, 0, "BOMB", RED), (5, 0, 0, "BOMB", RED)],
+            bloch_mode="climb",
+            goal_badge="SAFE >= 64%",
+            fail_banner="COARSE 45 DEG STEPS EXPLODE 47% OF THE TIME!",
+            fail_color=RED,
+            cards=[
+                HardwareCard("BOMB SENSOR", "Hair-Trigger |1> Detector", RED,
+                             "Explodes on |1>; snaps surviving |0> back!",
+                             "Any energy in |1> triggers the bomb, while the surviving |0> fraction resets cleanly to pure |0>!"),
+                HardwareCard("DUD CRATE", "Empty Path Adds to 180 deg", CYAN,
+                             "6 x Ry(+30 deg) = 180 deg -> 100% |1>",
+                             "With no bomb in the way, six gentle 30-degree nudges add coherently all the way down to |1>!"),
+                HardwareCard("QUANTUM ZENO", "Small Nudges Stay Safe!", GREEN,
+                             "cos^2(15 deg)^6 = 66.0% unexploded |0>!",
+                             "Smaller tilts keep sin^2(theta/2) tiny at each check—beating coarse 45-degree steps!"),
+            ],
+            pipeline=[
+                PipelineStage("DIAL +30 DEG", "Select Dial Ry", ORANGE),
+                PipelineStage("6 NUDGES", "t0,t2,t4,t6,t8,t10", CYAN),
+                PipelineStage("ZENO RESET", "Bomb Snaps to |0>", RED),
+                PipelineStage("66% SAFE!", "Seen in the Dark!", GREEN),
+            ],
+            strategy_bullets=[
+                "Keep the sidebar ANGLE DIAL set to +30.0 deg and select Dial Ry(deg).",
+                "Drag Dial Ry(+30 deg) across all 6 open slots before each red BOMB square.",
+                "Empty dud crates reach 100% |1>, while live bombs stay unexploded on |0> 66% of the time!",
+            ],
+            narration=[
+                "Welcome to Act Six, Level 29: Seeing in the Dark—the Elitzur-Vaidman Bomb Tester!",
+                "Imagine a sealed crate holding a hair-trigger light-sensitive bomb: if even a single full quantum of energy hits ket one, boom! Yet quantum waves let you tell whether the bomb is live without ever setting it off!",
+                "If you tilt rail zero in four coarse forty-five-degree steps, nearly half the live bombs explode. Instead, dial your tunable R-Y rotation down to plus thirty degrees across all six open slots!",
+                "When the crate is an empty dud, six thirty-degree tilts add smoothly to one hundred eighty degrees, flipping ket zero all the way to ket one. When a live bomb sits inside, each check only risks six point seven percent while snapping the surviving ninety-three percent right back to ket zero—the Quantum Zeno Effect!",
+                "Sweep six thirty-degree Dial R-Y gates across rail zero and watch the breadcrumb trail on the Bloch globe!",
+            ],
+        ),
+
+        # ---------------- LEVEL 30 ----------------
+        LabScript(
+            num=30,
+            slug="graph_puzzle_optimizer_qaoa",
+            title="Graph Puzzle Optimizer (QAOA)",
+            subtitle="MaxCut Team-Splitting on a 3-Node Chain",
+            act_label="ACT VI • QUANTUM OPTIMIZATION",
+            concept_tag="QAOA MAXCUT • PHASE COST + RX(+60) MIXER",
+            num_qubits=3,
+            inits=["|0>", "|0>", "|0>"],
+            fixed_items=[(0, 0, 2, "H x 3", CYAN), (2, 0, 1, "COST 01", TEAL), (4, 1, 2, "COST 12", TEAL)],
+            bloch_mode="equator",
+            goal_badge="MAXCUT >= 64%",
+            fail_banner="PHASE TAGS ALONE LEAVE ALL 8 BARS AT 12.5%!",
+            fail_color=ORANGE,
+            cards=[
+                HardwareCard("MAXCUT GOAL", "Split Neighbors Opposite!", PURPLE,
+                             "Winners on 0-1-2: |010> and |101>",
+                             "Placing middle friend q[1] opposite both outer friends cuts BOTH links at once—the maximum possible!"),
+                HardwareCard("COST LAYER", "Pre-Wired -90 deg ZZ Tags", TEAL,
+                             "CNOT -> Rz(-90) -> CNOT on (0,1) & (1,2)",
+                             "Stamps distinct wave angles on 0-cut, 1-cut, and 2-cut team assignments across all 8 states."),
+                HardwareCard("RX(+60) MIXER", "Turn Angles into Height!", ORANGE,
+                             "Dial Rx(+60 deg) on q[0], q[1], q[2]",
+                             "Tilting around the X axis makes bad splits cancel and optimal splits |010> + |101> surge above 65%!"),
+            ],
+            pipeline=[
+                PipelineStage("ALL TEAMS", "H on q[0..2]", CYAN),
+                PipelineStage("COST TAGS", "ZZ Phase Layer", TEAL),
+                PipelineStage("RX(+60) x 3", "Tunable Mixer", ORANGE),
+                PipelineStage("|010>+|101>", "65.4% MaxCut!", GREEN),
+            ],
+            strategy_bullets=[
+                "Columns t0-t6 already apply the Hadamard start and both neighbor Cost phase layers.",
+                "Select Dial Rx(deg) at +60.0 deg in the right sidebar.",
+                "Drag Dial Rx(+60 deg) across all three rails q[0], q[1], and q[2] in column t7!",
+            ],
+            narration=[
+                "Welcome to Level 30: Graph Puzzle Optimizer—the Quantum Approximate Optimization Algorithm, or QAOA!",
+                "Suppose three friends stand in a line—zero connected to one, and one connected to two—and we want connected neighbors on opposite teams. Out of eight possible team lineups, two solve the puzzle cleanly: zero-one-zero and one-zero-one.",
+                "QAOA finds great answers in two alternating layers. On the left side of the chip, factory gates already put all three rails into superposition and stamp minus-ninety-degree phase tags across both links—leaving all eight probability bars flat at twelve point five percent.",
+                "Your job is the QAOA Mixer layer! Select Dial R-X set to plus sixty degrees and sweep it across all three rails at column seven—turning those invisible phase tags into constructive interference that boosts zero-one-zero and one-zero-one past sixty-five percent!",
+                "Fire your pulse to solve your first quantum combinatorial optimization circuit!",
+            ],
+        ),
+
+        # ---------------- LEVEL 31 ----------------
+        LabScript(
+            num=31,
+            slug="teleporting_a_gate_magic_state",
+            title="Teleporting a Gate (Magic |T>)",
+            subtitle="Fault-Tolerant T-Gate Injection Without a T Button",
+            act_label="ACT VI • FAULT TOLERANCE",
+            concept_tag="MAGIC STATE |T> • CNOT + MCM + c->S FIX",
+            num_qubits=2,
+            inits=["|psi>", "|0>"],
+            fixed_items=[(0, 1, 1, "H", CYAN), (1, 1, 1, "T", AMBER)],
+            bloch_mode="equator",
+            goal_badge="T|psi> INJECTED",
+            fail_banner="NO T GATES IN INVENTORY — TELEPORT IT FROM |T>!",
+            fail_color=AMBER,
+            cards=[
+                HardwareCard("MAGIC |T>", "Pre-Brewed Helper on q[1]", AMBER,
+                             "|T> = (|0> + e^(i*pi/4)|1>) / sqrt(2)",
+                             "Fault-tolerant chips distill clean |T> helper qubits in a side factory instead of risking raw T pulses on data!"),
+                HardwareCard("LINK & READ", "CNOT(q0->q1) + MCM(q1)", PURPLE,
+                             "c[1]==0 gives +45 deg; c[1]==1 gives -45 deg!",
+                             "Measuring helper q[1] kicks the +45 deg angle onto q[0] half the time, and -45 deg the other half!"),
+                HardwareCard("c->S FIX", "Conditional +90 deg S Turn", GREEN,
+                             "-45 deg + 90 deg = +45 deg (100% Exact!)",
+                             "Because S is an easy Clifford gate, firing c->S whenever c[1]==1 turns -45 deg cleanly into +45 deg!"),
+            ],
+            pipeline=[
+                PipelineStage("HELPER |T>", "Pre-Wired q[1]", AMBER),
+                PipelineStage("CNOT 0->1", "Entangle Data", PURPLE),
+                PipelineStage("MCM ON q[1]", "Read Helper Bit", AMBER),
+                PipelineStage("c->S 1->0", "Exact T|psi>!", GREEN),
+            ],
+            strategy_bullets=[
+                "Notice there is NO T gate in your inventory—only Clifford gates CNOT, MCM, and c->S!",
+                "Place CNOT from data rail q[0] (Control) down to Magic rail q[1] (Target), then MCM on q[1].",
+                "Wire Feedforward S (c->S) from q[1] up to q[0] to lock in 100% T|psi> across both branches!",
+            ],
+            narration=[
+                "Welcome to Level 31: Teleporting a Gate—Magic State Injection!",
+                "Here is one of the deepest secrets of fault-tolerant quantum computing: error-correcting codes can easily run ninety-degree Clifford gates like Hadamard, C-NOT, and S, yet they cannot directly run a forty-five-degree Magic T gate without breaking their protective shield!",
+                "How do real fault-tolerant processors solve that? Instead of applying T directly to fragile data, they brew a helper Magic State ket T on rail one—already pre-wired at the left—and teleport the forty-five-degree rotation onto ket psi!",
+                "Link data rail zero down to helper rail one with C-NOT, then measure rail one mid-circuit. Half the time rail one reads zero and rail zero already holds plus forty-five degrees; the other half it reads one and holds minus forty-five degrees—so wiring Feedforward S adds plus ninety degrees to turn minus forty-five cleanly into plus forty-five!",
+                "Press Space to verify exact Magic State Injection across all four tomographic probes!",
+            ],
+        ),
+
+        # ---------------- LEVEL 32 ----------------
+        LabScript(
+            num=32,
+            slug="protected_logical_gate_422",
+            title="Protected Logical Gate ([[4,2,2]])",
+            subtitle="Computing Inside an Error-Protected Vault",
+            act_label="ACT VI • CURRICULUM FINALE",
+            concept_tag="TRANSVERSAL LOGIC • LOGICAL CZ + 0ns VIRTUAL-Z",
+            num_qubits=4,
+            inits=["|+>", "|+>", "|0>", "|0>"],
+            fixed_items=[(1, 0, 3, "ENCODE", PURPLE), (3, 0, 3, "X/Z GLITCH", RED), (4, 0, 3, "DECODE", TEAL)],
+            bloch_mode="entangled",
+            goal_badge="LOGICAL CZ+Z0",
+            fail_banner="UNPAIRED GATES BREAK THE VAULT & TRIP ALARMS!",
+            fail_color=RED,
+            cards=[
+                HardwareCard("SEALED VAULT", "Encoder & Decoder Locked!", PURPLE,
+                             "Two |+> logical qubits sealed across 4 rails",
+                             "Columns t0-t4 seal the vault and t8-t13 unpack it after the red X/Z glitch channel at t7!"),
+                HardwareCard("LOGICAL CZ", "CZ(0,1) + CZ(2,3) Pair", CYAN,
+                             "Entangles Logical Q0 & Q1 transversally!",
+                             "Pairing separate two-rail CZ gates keeps every codeword inside the [[4,2,2]] vault without spreading errors!"),
+                HardwareCard("LOGICAL Z_0", "0ns Virtual-Z on q[0] & q[3]", GREEN,
+                             "Flips Logical Data-0 sign in 0 nanoseconds!",
+                             "Check the top PULSE HUD: adding Z(0) and Z(3) takes 0ns of hardware time while keeping all 8 alarms intact!"),
+            ],
+            pipeline=[
+                PipelineStage("SEAL VAULT", "[[4,2,2]] Encode", PURPLE),
+                PipelineStage("CZ(0,1)+(2,3)", "Logical CZ", CYAN),
+                PipelineStage("Z(0) + Z(3)", "0ns Logical Z_0", GREEN),
+                PipelineStage("9/9 VERIFIED", "Finale Mastered!", AMBER),
+            ],
+            strategy_bullets=[
+                "Never leave an unpaired gate on just one pair of rails—that leaks out of the [[4,2,2]] codespace!",
+                "At t5, place CZ(q0, q1) AND CZ(q2, q3) together to execute a transversal Logical CZ.",
+                "At t6, place 0ns Virtual-Z gates on q[0] AND q[3] to execute Logical Z_0 and pass all 9 checks!",
+            ],
+            narration=[
+                "Welcome to Level 32: Protected Logical Gate—the Grand Finale of the entire thirty-three-lab QC Bench curriculum!",
+                "In Level 27 you built an error-detecting vault that stores two logical qubits across four physical rails. Now both the encoder on the left and the decoder on the right are factory-locked—your challenge is to compute directly on the two protected qubits inside columns five and six without ever opening the vault!",
+                "If you apply a single C-NOT or C-Z carelessly, you kick the quantum state right out of the protected codespace and set off false alarms. Instead, fault-tolerant chips use transversal gates: pair C-Z on zero-and-one with C-Z on two-and-three to entangle both logical qubits cleanly inside the vault!",
+                "Follow that at column six with zero-nanosecond Virtual-Z gates on rails zero and three to apply Logical Z-zero—keeping every codeword valid so the glitch detector at column seven still catches all eight single-rail X and Z errors one hundred percent of the time!",
+                "Fire your final pulse to earn ninety-nine out of ninety-nine stars and claim your Quantum Computing Mastery Certificate!",
+            ],
+        ),
     ]
 
 
@@ -2151,9 +2335,9 @@ def write_youtube_metadata(labs: List[LabScript], out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
     md_path = out_dir / "youtube_metadata.md"
     lines = [
-        "# QC Bench — YouTube Lab Guide Upload Metadata (Lab 0 + Levels 1–28)",
+        "# QC Bench — YouTube Lab Guide Upload Metadata (Lab 0 + Levels 1–32)",
         "",
-        "Upload each `.mp4` (and attach its matching `.srt` captions in YouTube Studio), then paste each YouTube URL or 11-character ID into `docs/videos.json` (`\"0\"` through `\"28\"`) and push to `main` — both the hosted WebAssembly app and installed macOS/Windows desktop apps will automatically light up the **Watch Video Guide [V]** button with zero rebuild!",
+        "Upload each `.mp4` (and attach its matching `.srt` captions in YouTube Studio), then paste each YouTube URL or 11-character ID into `docs/videos.json` (`\"0\"` through `\"32\"`) and push to `main` — both the hosted WebAssembly app and installed macOS/Windows desktop apps will automatically light up the **Watch Video Guide [V]** button with zero rebuild!",
         "",
     ]
     def yt_safe(text: str) -> str:
@@ -2194,12 +2378,12 @@ def parse_level_range(spec: str) -> List[int]:
             out.extend(range(int(a), int(b) + 1))
         elif part:
             out.append(int(part))
-    return sorted(set(x for x in out if 0 <= x <= 28))
+    return sorted(set(x for x in out if 0 <= x <= 32))
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate QC Bench 1080p YouTube Lab Guide videos (Lab 0 - Level 28).")
-    parser.add_argument("--levels", default="0,1", help="Labs to generate, e.g. '0,1', '25-28', or '0-28'")
+    parser = argparse.ArgumentParser(description="Generate QC Bench 1080p YouTube Lab Guide videos (Lab 0 - Level 32).")
+    parser.add_argument("--levels", default="0,1", help="Labs to generate, e.g. '0,1', '29-32', or '0-32'")
     parser.add_argument("--voice", default="en-US-AndrewNeural", help="Microsoft Edge Neural TTS voice")
     parser.add_argument("--rate", default="+0%", help="Speech rate adjustment, e.g. '-5%' or '+5%'")
     parser.add_argument("--out", default="videos", help="Output directory (gitignored)")
@@ -2208,7 +2392,7 @@ def main() -> int:
 
     wanted = parse_level_range(args.levels)
     if not wanted:
-        print("No valid labs specified (0-28).", file=sys.stderr)
+        print("No valid labs specified (0-32).", file=sys.stderr)
         return 1
 
     all_labs = build_lab_scripts()

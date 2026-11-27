@@ -67,7 +67,7 @@ ZIP_PATH="dist/${APP_SLUG}-macos-arm64.zip"
 DMG_PATH="dist/${APP_SLUG}-${VERSION}-macos-universal.dmg"
 SUMS_PATH="dist/SHA256SUMS.txt"
 
-echo "==> Running QC Bench 29-lab quantum physics, OpenQASM & QEC test suite..."
+echo "==> Running QC Bench 33-lab quantum physics, OpenQASM & QEC test suite..."
 cargo test --offline
 
 echo "==> Generating procedural Retina macOS icon (.icns) & favicon..."

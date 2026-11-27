@@ -326,6 +326,41 @@ pub const GLOSSARY_TERMS: &[GlossaryEntry] = &[
         summary: "Acts like a digital quantum protractor: fires 1x, 2x, and 4x powers of a mystery gate controlled by dial rails, bounces its turn angle onto those dials via phase kickback, and uses Reverse QFT+ to read out the exact angle in binary!",
         bench_context: "Level 28: prepare eigenstate |1>, steady drift with Spin-Echo, and read out 5/8 (|101>)!",
     },
+    GlossaryEntry {
+        abbr: "ZENO / EV",
+        term: "Bomb Tester & Quantum Zeno Effect",
+        category: GlossaryCategory::Algorithms,
+        summary: "Elitzur & Vaidman's 'Seeing in the Dark' protocol: nudging a qubit in tiny angle steps (like +30 deg) lets an empty path add up to |1>, while a hair-trigger sensor keeps snapping the wave back to |0> without setting off the bomb!",
+        bench_context: "Level 29: six gentle +30 deg Dial Ry steps detect live bombs unexploded 66% of the time.",
+    },
+    GlossaryEntry {
+        abbr: "QAOA",
+        term: "Quantum Approximate Optimization",
+        category: GlossaryCategory::Algorithms,
+        summary: "Alternates two layers—a Problem Phase Tagging layer (marking good vs bad combinations) and a tunable Rx Mixer layer—so wave interference boosts optimal puzzle answers like MaxCut!",
+        bench_context: "Level 30: tune the Rx(+60 deg) mixer across 3 rails to spotlight MaxCut teams |010> and |101>.",
+    },
+    GlossaryEntry {
+        abbr: "MAGIC |T>",
+        term: "Magic State Gate Teleportation",
+        category: GlossaryCategory::ErrorCorrection,
+        summary: "Error-correcting codes struggle to run +45 deg T gates directly. Instead, chips brew a helper Magic State |T> = (|0> + e^(i*pi/4)|1>)/sqrt(2) and teleport the +45 deg rotation onto |psi> using CNOT, Mid-Readout, and a conditional +90 deg S fix!",
+        bench_context: "Level 31: inject T|psi> onto q[0] with zero T gates in your inventory using CNOT + MCM + c->S.",
+    },
+    GlossaryEntry {
+        abbr: "TRANSV",
+        term: "Transversal Logical Gates",
+        category: GlossaryCategory::ErrorCorrection,
+        summary: "Computes directly on encrypted data qubits inside an error-detecting vault by applying matching physical gates across separate rails—so a single glitch on one rail can't spread and ruin the whole block!",
+        bench_context: "Level 32 Finale: pair CZ(0,1)+CZ(2,3) and 0ns Virtual-Z(0)+Z(3) inside the [[4,2,2]] code.",
+    },
+    GlossaryEntry {
+        abbr: "VIRT-Z",
+        term: "Virtual-Z (0ns Software Phase Shift)",
+        category: GlossaryCategory::Hardware,
+        summary: "On superconducting chips, Z and Rz(deg) rotations don't fire a physical microwave pulse at all! Control electronics simply shift the phase clock of future pulses in software—taking 0 nanoseconds and 0 gate error!",
+        bench_context: "Watch the top PULSE / T2 HUD: placing Z or Dial Rz(deg) adds 0ns to your circuit schedule!",
+    },
 ];
 
 pub fn filter_glossary(state: &GlossaryState) -> Vec<&'static GlossaryEntry> {

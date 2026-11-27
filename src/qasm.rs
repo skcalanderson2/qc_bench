@@ -163,6 +163,18 @@ pub fn export_openqasm3(
                 Placeable::Tdg => out.push_str(&format!("tdg q[{q0}];\n")),
                 Placeable::Ry45 => out.push_str(&format!("ry(pi/4) q[{q0}];\n")),
                 Placeable::RyM45 => out.push_str(&format!("ry(-pi/4) q[{q0}];\n")),
+                Placeable::RxDial => {
+                    let deg = op.angle_degrees();
+                    out.push_str(&format!("rx({:.6}) q[{q0}]; // {:+.1} deg\n", deg.to_radians(), deg));
+                }
+                Placeable::RyDial => {
+                    let deg = op.angle_degrees();
+                    out.push_str(&format!("ry({:.6}) q[{q0}]; // {:+.1} deg\n", deg.to_radians(), deg));
+                }
+                Placeable::RzDial => {
+                    let deg = op.angle_degrees();
+                    out.push_str(&format!("rz({:.6}) q[{q0}]; // {:+.1} deg\n", deg.to_radians(), deg));
+                }
                 Placeable::Cnot => out.push_str(&format!("cx q[{q0}], q[{q1}];\n")),
                 Placeable::Cz => out.push_str(&format!("cz q[{q0}], q[{q1}];\n")),
                 Placeable::Cp90 => out.push_str(&format!("cp(pi/2) q[{q0}], q[{q1}];\n")),
@@ -178,6 +190,7 @@ pub fn export_openqasm3(
                 Placeable::Mcm => out.push_str(&format!("c[{q0}] = measure q[{q0}];\n")),
                 Placeable::CxFeed => out.push_str(&format!("if (c[{q0}] == 1) {{ x q[{q1}]; }}\n")),
                 Placeable::CzFeed => out.push_str(&format!("if (c[{q0}] == 1) {{ z q[{q1}]; }}\n")),
+                Placeable::CsFeed => out.push_str(&format!("if (c[{q0}] == 1) {{ s q[{q1}]; }}\n")),
             }
         }
     }
@@ -393,8 +406,8 @@ fn parse_atom(s: &str) -> Result<f64, String> {
         .map_err(|_| format!("Unsupported angle token '{s}' in OpenQASM gate."))
 }
 
-/// Normalizes an angle (radians) into `(-pi, pi]` and snaps to integer multiples of `pi/4` (`k in -3..=4`).
-fn snap_quarter_pi(theta: f64, gate_name: &str) -> Result<i32, String> {
+/// Wraps `theta` (radians) into `(-pi, pi]`.
+fn wrap_angle_rad(theta: f64) -> f64 {
     let tau = std::f64::consts::TAU;
     let mut wrapped = theta % tau;
     if wrapped <= -std::f64::consts::PI {
@@ -402,6 +415,12 @@ fn snap_quarter_pi(theta: f64, gate_name: &str) -> Result<i32, String> {
     } else if wrapped > std::f64::consts::PI {
         wrapped -= tau;
     }
+    wrapped
+}
+
+/// Normalizes an angle (radians) into `(-pi, pi]` and snaps to integer multiples of `pi/4` (`k in -3..=4`).
+fn snap_quarter_pi(theta: f64, gate_name: &str) -> Result<i32, String> {
+    let wrapped = wrap_angle_rad(theta);
     let step = std::f64::consts::FRAC_PI_4;
     let k = (wrapped / step).round() as i32;
     if (wrapped - (k as f64) * step).abs() > 0.035 {
@@ -423,21 +442,6 @@ fn decompose_rz_steps(k: i32) -> Vec<Placeable> {
         3 => vec![Placeable::S, Placeable::T],
         -3 => vec![Placeable::Sdg, Placeable::Tdg],
         4 | -4 => vec![Placeable::Z],
-        _ => vec![],
-    }
-}
-
-fn decompose_ry_steps(k: i32) -> Vec<Placeable> {
-    match k {
-        0 => vec![],
-        1 => vec![Placeable::Ry45],
-        -1 => vec![Placeable::RyM45],
-        2 => vec![Placeable::Ry45, Placeable::Ry45],
-        -2 => vec![Placeable::RyM45, Placeable::RyM45],
-        3 => vec![Placeable::Ry45, Placeable::Ry45, Placeable::Ry45],
-        -3 => vec![Placeable::RyM45, Placeable::RyM45, Placeable::RyM45],
-        // Exact matrix identity: Ry(pi) = [[0, -1], [1, 0]] = X * Z (Z applied first, then X!)
-        4 | -4 => vec![Placeable::Z, Placeable::X],
         _ => vec![],
     }
 }
@@ -815,9 +819,10 @@ pub fn import_qasm_to_blueprint(qasm_str: &str) -> Result<SandboxBlueprint, Stri
             let feed_kind = match gname.to_ascii_lowercase().as_str() {
                 "x" => Placeable::CxFeed,
                 "z" => Placeable::CzFeed,
+                "s" => Placeable::CsFeed,
                 other => {
                     return Err(format!(
-                        "Conditional feedforward supports 'x' or 'z' target gates (got '{other}')."
+                        "Conditional feedforward supports 'x', 'z', or 's' target gates (got '{other}')."
                     ));
                 }
             };
@@ -894,54 +899,77 @@ pub fn import_qasm_to_blueprint(qasm_str: &str) -> Result<SandboxBlueprint, Stri
                         arg_tokens.len()
                     ));
                 }
-                let seq: Vec<Placeable> = match gname.as_str() {
-                    "h" => vec![Placeable::H],
-                    "x" => vec![Placeable::X],
-                    "y" => vec![Placeable::Y],
-                    "z" => vec![Placeable::Z],
-                    "s" => vec![Placeable::S],
-                    "sdg" => vec![Placeable::Sdg],
-                    "t" => vec![Placeable::T],
-                    "tdg" => vec![Placeable::Tdg],
+                let seq: Vec<(Placeable, i32)> = match gname.as_str() {
+                    "h" => vec![(Placeable::H, 0)],
+                    "x" => vec![(Placeable::X, 0)],
+                    "y" => vec![(Placeable::Y, 0)],
+                    "z" => vec![(Placeable::Z, 0)],
+                    "s" => vec![(Placeable::S, 0)],
+                    "sdg" => vec![(Placeable::Sdg, 0)],
+                    "t" => vec![(Placeable::T, 0)],
+                    "tdg" => vec![(Placeable::Tdg, 0)],
                     // Exact unitary identity (including global phase): SX = H * S * H, SXdg = H * Sdg * H
-                    "sx" => vec![Placeable::H, Placeable::S, Placeable::H],
-                    "sxdg" => vec![Placeable::H, Placeable::Sdg, Placeable::H],
-                    "echo" => vec![Placeable::Echo],
-                    "drag" => vec![Placeable::Drag],
-                    "isol" => vec![Placeable::Isol],
+                    "sx" => vec![(Placeable::H, 0), (Placeable::S, 0), (Placeable::H, 0)],
+                    "sxdg" => vec![(Placeable::H, 0), (Placeable::Sdg, 0), (Placeable::H, 0)],
+                    "echo" => vec![(Placeable::Echo, 0)],
+                    "drag" => vec![(Placeable::Drag, 0)],
+                    "isol" => vec![(Placeable::Isol, 0)],
                     "ry" => {
                         let p = param_opt
                             .ok_or_else(|| format!("Gate '{gate_name_raw}' requires an angle parameter."))?;
-                        let k = snap_quarter_pi(eval_qasm_angle(p)?, &gname)?;
-                        decompose_ry_steps(k)
+                        let theta = eval_qasm_angle(p)?;
+                        if let Ok(k) = snap_quarter_pi(theta, &gname) {
+                            if k == 1 {
+                                vec![(Placeable::Ry45, 0)]
+                            } else if k == -1 {
+                                vec![(Placeable::RyM45, 0)]
+                            } else if k == 0 {
+                                vec![]
+                            } else {
+                                let tenths = (wrap_angle_rad(theta).to_degrees() * 10.0).round() as i32;
+                                vec![(Placeable::RyDial, tenths.clamp(-1800, 1800))]
+                            }
+                        } else {
+                            let tenths = (wrap_angle_rad(theta).to_degrees() * 10.0).round() as i32;
+                            vec![(Placeable::RyDial, tenths.clamp(-1800, 1800))]
+                        }
                     }
                     "rz" | "p" | "u1" | "phase" => {
                         let p = param_opt
                             .ok_or_else(|| format!("Gate '{gate_name_raw}' requires an angle parameter."))?;
-                        let k = snap_quarter_pi(eval_qasm_angle(p)?, &gname)?;
-                        decompose_rz_steps(k)
+                        let theta = eval_qasm_angle(p)?;
+                        if let Ok(k) = snap_quarter_pi(theta, &gname) {
+                            decompose_rz_steps(k).into_iter().map(|g| (g, 0)).collect()
+                        } else {
+                            let tenths = (wrap_angle_rad(theta).to_degrees() * 10.0).round() as i32;
+                            vec![(Placeable::RzDial, tenths.clamp(-1800, 1800))]
+                        }
                     }
                     "rx" => {
                         let p = param_opt
                             .ok_or_else(|| format!("Gate '{gate_name_raw}' requires an angle parameter."))?;
-                        let k = snap_quarter_pi(eval_qasm_angle(p)?, &gname)?;
-                        if k.abs() == 4 {
-                            vec![Placeable::X]
-                        } else if k == 0 {
+                        let theta = eval_qasm_angle(p)?;
+                        let wrapped = wrap_angle_rad(theta);
+                        if wrapped.abs() < 1e-4 {
                             vec![]
+                        } else if (wrapped.abs() - std::f64::consts::PI).abs() < 0.02 {
+                            vec![(Placeable::X, 0)]
                         } else {
-                            let mut v = vec![Placeable::H];
-                            v.extend(decompose_rz_steps(k));
-                            v.push(Placeable::H);
-                            v
+                            let tenths = (wrapped.to_degrees() * 10.0).round() as i32;
+                            vec![(Placeable::RxDial, tenths.clamp(-1800, 1800))]
                         }
                     }
                     _ => unreachable!(),
                 };
                 let targets = qmap.resolve(arg_tokens[0])?;
                 for q in targets {
-                    for &kind in &seq {
-                        schedule_op(&mut ops, &mut next_col, PlacedOp::single(0, kind, q, false))?;
+                    for &(kind, tenths) in &seq {
+                        let op = if kind.is_angle_dial() {
+                            PlacedOp::dial(0, kind, q, tenths, false)
+                        } else {
+                            PlacedOp::single(0, kind, q, false)
+                        };
+                        schedule_op(&mut ops, &mut next_col, op)?;
                     }
                 }
             }
@@ -1138,7 +1166,13 @@ mod tests {
         assert!(bp.ops.iter().any(|o| o.kind == Placeable::Ccx && o.qubits == [0, 1, 2]));
         assert!(bp.ops.iter().any(|o| o.kind == Placeable::CpM90 && o.qubits[0] == 0 && o.qubits[1] == 1));
 
-        // Verify unsupported gate gives helpful error
+        // Verify unsupported gate gives helpful error, while arbitrary continuous rx/ry/rz angles work!
+        let cont = "OPENQASM 3.0;\nqubit[2] q;\nbit[2] c;\nrx(pi/3) q[0];\nry(0.5236) q[1];\nrz(1.1) q[0];\nc[1] = measure q[1];\nif (c[1] == 1) { s q[0]; }";
+        let cont_bp = import_qasm_to_blueprint(cont).expect("parse continuous rx/ry/rz + conditional s");
+        assert!(cont_bp.ops.iter().any(|o| o.kind == Placeable::RxDial && o.angle_tenths == 600));
+        assert!(cont_bp.ops.iter().any(|o| o.kind == Placeable::RyDial && o.angle_tenths == 300));
+        assert!(cont_bp.ops.iter().any(|o| o.kind == Placeable::CsFeed));
+
         let bad = "OPENQASM 3.0;\nqubit[2] q;\nrzz(0.31) q[0], q[1];";
         assert!(import_qasm_to_blueprint(bad).is_err());
     }

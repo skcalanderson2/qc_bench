@@ -124,7 +124,7 @@ pub fn draw_qpu_bench(ui: &mut Ui, sim: &mut ChipSim, allow_input: bool) -> Benc
             sim.redo();
         }
 
-        // Gate & Depth counter vs Par
+        // Gate & Depth counter vs Par + Physical QPU Pulse / Coherence Budget HUD
         let used = sim.user_placed_count();
         let depth = sim.circuit_depth();
         let par_str = if sim.sandbox_mode && !sim.challenge_mode {
@@ -143,6 +143,32 @@ pub fn draw_qpu_bench(ui: &mut Ui, sim: &mut ChipSim, allow_input: bool) -> Benc
                 .size(11.0)
                 .color(ACCENT_AMBER),
         );
+
+        let (pulse_ns, virt_z_cnt) = sim.physical_schedule_ns();
+        let t2_pct = (pulse_ns as f64 / 80_000.0) * 100.0; // 80 us superconducting T2 window
+        let budget_col = if t2_pct < 2.0 {
+            ACCENT_GREEN
+        } else if t2_pct < 8.0 {
+            ACCENT_AMBER
+        } else {
+            ACCENT_RED
+        };
+        let vz_tag = if virt_z_cnt > 0 {
+            format!("  [{virt_z_cnt} Virt-Z 0ns]")
+        } else {
+            String::new()
+        };
+        ui.label(
+            egui::RichText::new(format!(" |  PULSE: {pulse_ns}ns ({t2_pct:.2}% T2){vz_tag}"))
+                .monospace()
+                .size(10.5)
+                .color(budget_col),
+        )
+        .on_hover_text(format!(
+            "Physical Superconducting QPU Schedule: {pulse_ns} ns / 80,000 ns T2 coherence window ({t2_pct:.2}%)\n\
+             Zero-Time Virtual-Z Gates on Chip: {virt_z_cnt} (Z & Dial Rz execute in 0ns FPGA frame software!)\n\
+             Hardware Timings: 1Q=20ns | Echo=40ns | 2Q=60ns | Feedforward=80ns | SWAP=140ns | CCX/CSWAP=220ns | MCM=350ns"
+        ));
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if sim.sandbox_mode && !sim.challenge_mode {
@@ -754,11 +780,24 @@ pub fn draw_qpu_bench(ui: &mut Ui, sim: &mut ChipSim, allow_input: bool) -> Benc
                 // Informative hover tooltip
                 if let Some(op) = sim.op_at(hc, hq) {
                     let lock_tag = if op.fixed { " [FIXED]" } else { "" };
+                    let ang_tag = if op.kind.is_angle_dial() {
+                        format!(" ({:+.1} deg)", op.angle_degrees())
+                    } else {
+                        String::new()
+                    };
+                    let ns = op.kind.pulse_ns();
+                    let dur_tag = if ns == 0 {
+                        "0ns Virtual-Z (software frame shift)".to_string()
+                    } else {
+                        format!("{ns}ns microwave pulse")
+                    };
                     resp.on_hover_text(format!(
-                        "{}{}\n{}\n(Shift+Click for Unitary Matrix & QPU Physics)",
+                        "{}{}{}\n{}  |  {}\n(Shift+Click for Unitary Matrix & QPU Physics)",
                         op.kind.name(),
+                        ang_tag,
                         lock_tag,
-                        op.kind.desc()
+                        op.kind.desc(),
+                        dur_tag
                     ));
                 } else if let Some(blk) = sim.fixed_block_at(hc, hq) {
                     resp.on_hover_text(format!(
@@ -815,7 +854,7 @@ fn draw_placed_op(
         let (min_q, max_q) = op.span_range();
         let y0 = grid_top + (min_q as f32 + 0.5) * BENCH_TILE_PX;
         let y1 = grid_top + (max_q as f32 + 0.5) * BENCH_TILE_PX;
-        if matches!(op.kind, Placeable::CxFeed | Placeable::CzFeed) {
+        if matches!(op.kind, Placeable::CxFeed | Placeable::CzFeed | Placeable::CsFeed) {
             // Classical double-wire feedforward connector!
             p.line_segment(
                 [Pos2::new(col_x - 2.2, y0), Pos2::new(col_x - 2.2, y1)],
@@ -912,7 +951,7 @@ fn draw_placed_op(
                 draw_swap_cross(p, Pos2::new(col_x, sy), 9.0, col_accent);
             }
         }
-        Placeable::CxFeed | Placeable::CzFeed => {
+        Placeable::CxFeed | Placeable::CzFeed | Placeable::CsFeed => {
             let cy = grid_top + (op.qubits[0] as f32 + 0.5) * BENCH_TILE_PX;
             let ty = grid_top + (op.qubits[1] as f32 + 0.5) * BENCH_TILE_PX;
             p.rect_filled(
@@ -928,7 +967,11 @@ fn draw_placed_op(
                 Stroke::new(2.0_f32, ACCENT_AMBER),
                 StrokeKind::Inside,
             );
-            let lbl = if op.kind == Placeable::CxFeed { "c:X" } else { "c:Z" };
+            let lbl = match op.kind {
+                Placeable::CxFeed => "c:X",
+                Placeable::CzFeed => "c:Z",
+                _ => "c:S",
+            };
             p.text(
                 tgt_r.center(),
                 Align2::CENTER_CENTER,
@@ -972,13 +1015,35 @@ fn draw_placed_op(
                     Stroke::new(2.0_f32, col_accent),
                 );
             }
-            p.text(
-                box_r.center(),
-                Align2::CENTER_CENTER,
-                op.kind.badge(),
-                FontId::monospace(13.5),
-                if op.fixed { col_accent } else { TEXT_WHITE },
-            );
+            if op.kind.is_angle_dial() {
+                p.text(
+                    Pos2::new(box_r.center().x, ry - 7.0),
+                    Align2::CENTER_CENTER,
+                    op.kind.badge(),
+                    FontId::monospace(12.0),
+                    if op.fixed { col_accent } else { TEXT_WHITE },
+                );
+                let ang_str = if op.angle_tenths % 10 == 0 {
+                    format!("{:+}", op.angle_tenths / 10)
+                } else {
+                    format!("{:+.1}", op.angle_degrees())
+                };
+                p.text(
+                    Pos2::new(box_r.center().x, ry + 9.0),
+                    Align2::CENTER_CENTER,
+                    ang_str,
+                    FontId::monospace(9.5),
+                    col_accent,
+                );
+            } else {
+                p.text(
+                    box_r.center(),
+                    Align2::CENTER_CENTER,
+                    op.kind.badge(),
+                    FontId::monospace(13.5),
+                    if op.fixed { col_accent } else { TEXT_WHITE },
+                );
+            }
         }
     }
 }

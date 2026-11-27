@@ -246,11 +246,23 @@ impl QuantumRegister {
         self.apply_1q_unitary(q, [[Complex::ONE, Complex::ZERO], [Complex::ZERO, p]]);
     }
 
+    pub fn apply_rx(&mut self, q: usize, theta: f64) {
+        let c = Complex::new((theta * 0.5).cos(), 0.0);
+        let ms_i = Complex::new(0.0, -(theta * 0.5).sin());
+        self.apply_1q_unitary(q, [[c, ms_i], [ms_i, c]]);
+    }
+
     pub fn apply_ry(&mut self, q: usize, theta: f64) {
         let c = Complex::new((theta * 0.5).cos(), 0.0);
         let s = Complex::new((theta * 0.5).sin(), 0.0);
         let ms = Complex::new(-(theta * 0.5).sin(), 0.0);
         self.apply_1q_unitary(q, [[c, ms], [s, c]]);
+    }
+
+    pub fn apply_rz(&mut self, q: usize, theta: f64) {
+        let p0 = Complex::polar(1.0, -theta * 0.5);
+        let p1 = Complex::polar(1.0, theta * 0.5);
+        self.apply_1q_unitary(q, [[p0, Complex::ZERO], [Complex::ZERO, p1]]);
     }
 
     pub fn apply_cnot(&mut self, ctrl: usize, tgt: usize) {
@@ -440,6 +452,24 @@ impl QuantumRegister {
         }
     }
 
+    pub fn apply_feedforward_phase(&mut self, ctrl: usize, tgt: usize, theta: f64) {
+        if ctrl >= self.num_qubits || tgt >= self.num_qubits {
+            return;
+        }
+        let tm = self.bit_mask(tgt);
+        let p = Complex::polar(1.0, theta);
+        let dim = 1usize << self.num_qubits;
+        for br in &mut self.branches {
+            if ((br.cbits >> ctrl) & 1) != 0 {
+                for i in 0..dim {
+                    if (i & tm) != 0 {
+                        br.amps[i] = br.amps[i] * p;
+                    }
+                }
+            }
+        }
+    }
+
     /// Execute a placed gate/hardware module.
     pub fn apply_placed_op(&mut self, op: &PlacedOp) {
         let q0 = op.qubits[0];
@@ -456,6 +486,9 @@ impl QuantumRegister {
             Placeable::Tdg => self.apply_phase(q0, -FRAC_PI_4),
             Placeable::Ry45 => self.apply_ry(q0, FRAC_PI_4),
             Placeable::RyM45 => self.apply_ry(q0, -FRAC_PI_4),
+            Placeable::RxDial => self.apply_rx(q0, op.angle_degrees().to_radians()),
+            Placeable::RyDial => self.apply_ry(q0, op.angle_degrees().to_radians()),
+            Placeable::RzDial => self.apply_rz(q0, op.angle_degrees().to_radians()),
             Placeable::Cnot => self.apply_cnot(q0, q1),
             Placeable::Cz => self.apply_cphase(q0, q1, PI),
             Placeable::Cp90 => self.apply_cphase(q0, q1, PI * 0.5),
@@ -490,6 +523,7 @@ impl QuantumRegister {
             Placeable::Mcm => self.apply_mcm(q0),
             Placeable::CxFeed => self.apply_feedforward(q0, q1, false),
             Placeable::CzFeed => self.apply_feedforward(q0, q1, true),
+            Placeable::CsFeed => self.apply_feedforward_phase(q0, q1, PI * 0.5),
         }
     }
 

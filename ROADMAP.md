@@ -1,10 +1,10 @@
 # QC Bench — Roadmap & Expansion Plan
 
-Current shipped release: **`v1.1.0`** (`Lab 0` Plain-English Symbols Primer + **28 Campaign Levels** across Acts I–V = **29 Total Labs / 87 Stars**, all **29/29 YouTube Lab Video Guides** live `[V]`, Free-Build Sandbox + `#bp=` & Educator `#challenge=` Builder with SHA-256 `QCC-` student verification receipts, Live Statevector / 1,024-Shot / OpenQASM 2.0 & 3.0 Importer + Exporter `[K]`, Click-and-Drag Gate Painting, `+10ns` Column Debugger `[.]`, 3D Bloch Globes, 1–3 Star Efficiency Ratings, Lab Report & Printable Completion Certificate `[G]`, Touch Erase `[X]`, Colorblind Phase Glyphs `[C]`, and Desktop Self-Updater `[U]` with rendered Markdown release notes).
+Current shipped release: **`v1.2.0`** (`Lab 0` Plain-English Symbols Primer + **32 Campaign Levels** across Acts I–VI = **33 Total Labs / 99 Stars**, `29` YouTube Lab Video Guides live `[V]` + 4 Act VI video scripts ready, **3D Bloch Breadcrumb Trails**, **Continuous Angle Rotation Dials (`Rx(deg)`, `Ry(deg)`, `Rz(deg)`)**, **Physical QPU Pulse-Duration & `0ns` Virtual-Z Coherence Budget HUD**, Free-Build Sandbox + `#bp=` & Educator `#challenge=` Builder with SHA-256 `QCC-` student verification receipts, Live Statevector / 1,024-Shot / OpenQASM 2.0 & 3.0 Importer + Exporter `[K]`, Click-and-Drag Gate Painting, `+10ns` Column Debugger `[.]`, Lab Report & Printable Completion Certificate `[G]`, Touch Erase `[X]`, Colorblind Phase Glyphs `[C]`, and Desktop Self-Updater `[U]` with rendered Markdown release notes).
 
 ---
 
-## Completed Milestones (`Phases 1–5`)
+## Completed Milestones (`Phases 1–7`)
 
 ### Phase 1 — Landing Page Screenshots, Certificate & Plain-English Polish (Completed in `v1.0.2`)
 * **Status:** Completed & shipped (`v1.0.1` – `v1.0.2`).
@@ -40,26 +40,26 @@ Current shipped release: **`v1.1.0`** (`Lab 0` Plain-English Symbols Primer + **
   2. **Level 26 — Linking Strangers (On-Chip Entanglement Swapping):** Splice two separate Bell pairs `(q0, q1)` and `(q2, q3)` via a middle-rail Bell measurement (`CNOT` + `H` + `MCM`) and `c->X` / `c->Z` feedforward to entangle clamped outer strangers `q[0]` and `q[3]` across all 4 readout branches.
   3. **Level 27 — Dual-Qubit Alarm (`[[4,2,2]]` Error-Detecting Code):** Unpack two logical qubits encoded across four rails and pass all 9 hardware verification branches (3 multi-qubit clean probes + all 4 X-faults ringing `q[2]` + all 4 Z-faults ringing `q[3]`).
   4. **Level 28 — The Quantum Protractor (`QPE` Finale):** Prepare active eigenstate `|1>` on `q[3]`, shield magnetic drift on `q[0]` with `Spin-Echo`, and unscramble `CTRL-U^(4,2,1)` phase kickback via Reverse `QFT+` to measure the exact 3-bit angle `|101>` (`5/8 = 225 deg`).
-  5. **Glossary, Hardware Encyclopedia & Update Modal Polish:** Added plain-English `VQE`, `E-SWAP`, `[[4,2,2]]`, and `QPE` glossary entries, `CODE_422` & `ORACLE_QPE` hardware specs, all 4 Act V YouTube videos, and pure-Rust rich Markdown rendering in the Desktop Software Update modal (`[U]`).
+  5. **Glossary, Hardware Encyclopedia & Update Modal Polish:** Added plain-English `VQE`, `E-SWAP`, `[[4,2,2]]`, and `QPE` glossary entries, `CODE_422` & `ORACLE_QPE` hardware specs, all 4 Act V YouTube videos, and pure-Rust rich Markdown rendering in the Desktop Software Update modal (`[U]` in `v1.1.1`).
+
+### Phase 6 — Continuous Angle Dials, Bloch Trails & Real QPU Timing (Completed in `v1.2.0`)
+* **Status:** Completed & shipped in `v1.2.0`.
+* **Delivered:**
+  1. **3D Bloch Breadcrumb Trails (`[.] STEP` & Live Preview):** Renders a glowing step-by-step trajectory along each 3D Bloch sphere (`t0 -> t1 -> t2...`) so learners can watch exact rotation arcs during `Ry` climbs, Quantum Zeno resets, `H-Z-H` interference, and `VQE` / `QAOA`.
+  2. **Continuous Angle Rotation Dials (`Rx(deg)`, `Ry(deg)`, `Rz(deg)`):** Added tunable `-180..+180 deg` angle dials with sidebar slider & preset pills (`-90`, `-60`, `-45`, `+30`, `+45`, `+60`, `+90`), backward-compatible `#bp=` / `#challenge=` serialization, and arbitrary continuous-angle `rx` / `ry` / `rz` / `p` / `u1` OpenQASM 2.0 & 3.0 import/export.
+  3. **Physical QPU Pulse-Duration & Coherence Budget Meter:** Top HUD displays critical-path superconducting pulse time vs an `80 us` $T_2$ coherence window (`Virtual-Z = 0ns`, `1Q = 20ns`, `Echo = 40ns`, `2Q = 60ns`, `Feedforward = 80ns`, `SWAP = 140ns`, `CCX/CSWAP = 220ns`, `MCM = 350ns`) and highlights zero-time `Virtual-Z` (`Z` / `Rz(deg)`) frame updates.
+
+### Phase 7 — Act VI: Quantum Counterfactuals, Optimization & Magic States (`Levels 29–32`) (Completed in `v1.2.0`)
+* **Status:** Completed & shipped in `v1.2.0` (**33 Total Labs / 99 Stars**).
+* **Delivered:**
+  1. **Level 29 — Seeing in the Dark (Elitzur-Vaidman Bomb Tester):** Activated `CellHazard::PhaseBomb`! Six gentle `+30 deg` `Dial Ry` nudges flip empty dud crates 100% to `|1>` while keeping hair-trigger live bombs `66.0%` unexploded on `|0>` via the Quantum Zeno effect (beating coarse 45-degree steps).
+  2. **Level 30 — Graph Puzzle Optimizer (`QAOA` MaxCut):** Apply a tunable `Dial Rx(+60 deg)` mixer across 3 coupled rails to convert `-90 deg` edge phase tags into `65.4%` probability on optimal MaxCut team splits `|010>` and `|101>`.
+  3. **Level 31 — Teleporting a Gate (`T`-Gate Magic State Injection):** Added `Placeable::CsFeed` (`c->S`) and OpenQASM `if (c == 1) { s q; }` support to inject an exact `+45 deg` `T` rotation onto `|psi>` from a `|T>` helper state with zero `T` gates in inventory.
+  4. **Level 32 — Protected Logical Gate (`[[4,2,2]]` Transversal Logic Finale):** Execute transversal Logical $\overline{CZ}$ (`CZ(0,1) + CZ(2,3)`) and `0ns` Virtual-Z Logical $\bar{Z}_0$ (`Z(0) + Z(3)`) directly inside the `[[4,2,2]]` vault while still catching all 8 single-rail `X` and `Z` glitches 100%!
 
 ---
 
-## Next Horizon — Future Expansion Roadmap (`Phases 6–9`)
-
-### Phase 6 — Continuous Angle Dials, Bloch Trails & Real QPU Timing (Next)
-* **Goal:** Deepen visual intuition for continuous rotations and real superconducting processor timing.
-* **Planned Features:**
-  1. **3D Bloch Breadcrumb Trails (`[.] STEP` & Live Preview):** Render a glowing step-by-step path along each Bloch sphere (`t0 -> t1 -> t2...`) so learners can trace exact rotation arcs during `Ry` climbs, `H-Z-H` interference, and `VQE`.
-  2. **Continuous Angle Rotation Gates (`Rx(theta)`, `Ry(theta)`, `Rz(theta)`):** Support arbitrary continuous angles (`-180 deg .. +180 deg`) in Sandbox Mode and the OpenQASM 3.0 Importer (unlocking arbitrary Qiskit/VQE/QAOA circuits that use non-`pi/4` angles).
-  3. **Physical QPU Pulse-Duration & Coherence Budget Meter:** Show realistic transmon pulse durations (`Virtual-Z = 0ns`, `1Q = 20ns`, `2Q = 60ns`, `MCM = 350ns` vs `T1 / T2` budget) alongside gate par.
-
-### Phase 7 — Act VI: Quantum Counterfactuals, Optimization & Magic States (`Levels 29–32`)
-* **Goal:** Spotlight mind-bending interaction-free measurement, combinatorial optimization, and fault-tolerant gate injection in plain language.
-* **Planned Labs:**
-  1. **Level 29 — Seeing in the Dark (Elitzur-Vaidman Bomb Tester):** Activate `CellHazard::PhaseBomb`! Use gentle `Ry` nudges (Quantum Zeno effect) to detect a hair-trigger bomb without setting it off.
-  2. **Level 30 — Graph Puzzle Optimizer (`QAOA` MaxCut):** Alternate cost (`CZ`) and mixer rotations on a 3-node graph to amplify the optimal 2-coloring (`|010>` and `|101>`).
-  3. **Level 31 — Teleporting a Gate (`T`-Gate Magic State Injection):** Inject a 45-degree `T` rotation onto `|psi>` using a `|T>` helper state, `CNOT`, `MCM`, and conditional phase fix—showing how fault-tolerant chips execute `T` gates.
-  4. **Level 32 — Logical Gate on Encoded Qubits (`[[4,2,2]]` Transversal Logic):** Perform a protected two-qubit operation directly on encoded logical qubits without ever decoding them mid-flight!
+## Next Horizon — Future Expansion Roadmap (`Phases 8–9`)
 
 ### Phase 8 — Vector Circuit Diagrams, Multi-Lab Packs & Caption Sync
 * **Goal:** Streamline classroom grading, lab report publishing, and YouTube maintenance.
