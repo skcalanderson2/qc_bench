@@ -348,16 +348,16 @@ mod tests {
         );
         let raw: RawVideoManifest =
             serde_json::from_str(EMBEDDED_VIDEOS_JSON).expect("valid docs/videos.json");
-        assert_eq!(raw.levels.len(), 25);
+        assert_eq!(raw.levels.len(), 29);
 
         let live = parse_manifest_levels(EMBEDDED_VIDEOS_JSON);
         assert_eq!(
             live.len(),
-            25,
-            "All 25 labs (Lab 0 + Levels 1..24) must have active YouTube video guides"
+            29,
+            "All 29 labs (Lab 0 + Levels 1..28) must have active YouTube video guides"
         );
         let mut seen_ids = std::collections::HashSet::new();
-        for idx in 0..25 {
+        for idx in 0..29 {
             let id = live
                 .get(&idx)
                 .unwrap_or_else(|| panic!("Missing YouTube video guide for lab index {idx}"));

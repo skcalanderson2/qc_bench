@@ -622,12 +622,48 @@
       rotate: -90deg;
     }
 
+    details.act-group > summary:dir(rtl)::before {
+      rotate: 90deg;
+    }
+
     details.act-group[open] > summary {
       border-bottom: 1px solid var(--border-subtle);
     }
 
     details.act-group[open] > summary::before {
       rotate: 0deg;
+    }
+
+    .curriculum-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+      margin-bottom: 1rem;
+    }
+
+    .btn-accordion-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.45rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-accordion-toggle:hover {
+      border-color: var(--accent-cyan);
+      background: var(--bg-elevated);
+    }
+
+    [command="--toggle-all"][aria-expanded="true"] .expand-lbl,
+    [command="--toggle-all"][aria-expanded="false"] .collapse-lbl {
+      display: none;
     }
 
     details.act-group::details-content {
@@ -754,7 +790,7 @@
     }
 
     @media (forced-colors: active) {
-      .download-card, .card, .badge, .nav-link, .btn-primary, .btn-play-web, .btn-platform-alt, .btn-secondary, .shot-card, dialog.lightbox, .lightbox-close, details.act-group, article.vid-card, .vid-play-btn {
+      .download-card, .card, .badge, .nav-link, .btn-primary, .btn-play-web, .btn-platform-alt, .btn-secondary, .shot-card, dialog.lightbox, .lightbox-close, details.act-group, article.vid-card, .vid-play-btn, .btn-accordion-toggle {
         border: 2px solid ButtonText;
       }
       .btn-primary {
@@ -785,7 +821,7 @@
       </a>
       <nav class="topnav" aria-label="Project links">
         <a class="nav-link" href="./play/">▶ Play in Browser</a>
-        <a class="nav-link" href="#videos-heading">25 Video Guides</a>
+        <a class="nav-link" href="#videos-heading">29 Video Guides</a>
         <a class="nav-link" href="https://github.com/skcalanderson2/qc_bench">GitHub Repository</a>
         <a class="nav-link" href="https://github.com/skcalanderson2/qc_bench/releases">All Releases</a>
       </nav>
@@ -801,7 +837,8 @@
               <strong>QC Bench</strong> is an interactive 2D quantum processor &amp; circuit lab that takes learners
               from a plain-English <strong>Lab 0 Symbols Primer</strong> (<code>|0&gt;</code>, <code>|1&gt;</code>, <code>|+&gt;</code>, Bloch globes)
               all the way through Bell entanglement, Quantum Teleportation, Grover's Search, Shor's Period-Finding QFT+,
-              superconducting SWAP compilation, and 3-Qubit Quantum Error Correction.
+              superconducting SWAP compilation, 3-Qubit &amp; <code>[[4,2,2]]</code> Quantum Error Correction, VQE Chemistry,
+              Entanglement Swapping, and Quantum Phase Estimation.
             </p>
             <a class="btn-play-web" href="./play/">
               <span>▶ Play QC Bench in Browser (WebAssembly)</span>
@@ -810,7 +847,7 @@
               <span class="badge">✓ Instant Play in Browser (WASM)</span>
               <span class="badge">✓ macOS Universal Signed &amp; Notarized</span>
               <span class="badge">✓ Windows 10/11 (x64) Native App</span>
-              <span class="badge">✓ 25/25 Plain-English Video Guides • OpenQASM 3.0</span>
+              <span class="badge">✓ 29/29 Video Guides • OpenQASM 3.0 Import &amp; Export</span>
             </div>
           </div>
 
@@ -933,8 +970,8 @@
           </article>
           <article class="card">
             <span class="tag">OPENQASM 3.0</span>
-            <h3>Real Hardware &amp; Code Export</h3>
-            <p>Open the Quantum Inspector (<code>[K]</code>) to sample 1,024 hardware shots, inspect full complex ket amplitudes, and copy standard <code>OPENQASM 3.0</code> code ready for IBM Quantum &amp; Qiskit.</p>
+            <h3>Import, Export &amp; Classroom Builder</h3>
+            <p>Paste Qiskit / <code>OPENQASM 2.0 &amp; 3.0</code> code directly onto the Sandbox chip (<code>[K]</code>), drag-paint gates, or author <code>#challenge=</code> student links with SHA-256 verification receipts.</p>
           </article>
         </div>
       </section>
@@ -973,7 +1010,7 @@
       </section>
 
       <section class="block" aria-labelledby="curriculum-heading">
-        <h2 id="curriculum-heading">Lab 0 Primer + 24 Quantum Computing Labs + Sandbox</h2>
+        <h2 id="curriculum-heading">Lab 0 Primer + 28 Quantum Computing Labs (Acts I–V) + Sandbox</h2>
         <div class="cards">
           <article class="card">
             <span class="tag">LAB 0 &amp; ACT I (LEVELS 1–6)</span>
@@ -991,18 +1028,35 @@
             <p>Use <code>|-&gt;</code> wave bounce-back to solve mystery boxes and secret bit-codes in a single look, magnify hidden needles with Grover's Wave Magnifier, wind an 8-bar rainbow spiral with the Quantum Fourier Transform, and reveal hidden rhythms with Shor's Inverse <code>QFT+</code>.</p>
           </article>
           <article class="card">
-            <span class="tag">ACT IV (LEVELS 19–24) &amp; SANDBOX</span>
-            <h3>Chip Routing, Noise Shields &amp; Error Fixing</h3>
-            <p>Hop over broken couplers with railroad <code>SWAP</code> switches, build homemade <code>CNOT</code>s from native <code>CZ + H</code> gates, shield rails with <code>DRAG</code> and <code>ISOL</code>, compare quantum fingerprints with the Fredkin SWAP Test, fix glitches by 2-out-of-3 voting, or share playable <code>#bp=</code> links!</p>
+            <span class="tag">ACT IV (LEVELS 19–24)</span>
+            <h3>Chip Routing, Noise Shields &amp; 3-Qubit QEC</h3>
+            <p>Hop over broken couplers with railroad <code>SWAP</code> switches, build homemade <code>CNOT</code>s from native <code>CZ + H</code> gates, shield rails with <code>DRAG</code> and <code>ISOL</code>, compare quantum fingerprints with the Fredkin SWAP Test, and fix glitches by 2-out-of-3 voting.</p>
+          </article>
+          <article class="card">
+            <span class="tag">ACT V (LEVELS 25–28)</span>
+            <h3>VQE Chemistry, Swapping, [[4,2,2]] &amp; QPE</h3>
+            <p>Tune a two-orbital hydrogen (<code>H2</code>) ground state with <code>VQE</code>, link non-touching outer rails via Entanglement Swapping, guard two data qubits at once with the <code>[[4,2,2]]</code> code, and measure mystery angles with Quantum Phase Estimation (<code>QPE</code>).</p>
+          </article>
+          <article class="card">
+            <span class="tag">SANDBOX &amp; CLASSROOM</span>
+            <h3>Educator Challenges &amp; OpenQASM Studio</h3>
+            <p>Build up to 8-qubit circuits in Free-Build Sandbox, import/export standard <code>OPENQASM 3.0</code>, or publish custom <code>#challenge=</code> assignments with gate budgets and tamper-evident <code>QCC-</code> student verification codes.</p>
           </article>
         </div>
       </section>
 
       <section class="block" aria-labelledby="videos-heading">
-        <h2 id="videos-heading">25 Plain-English Lab Video Guides (Lab 0 + Levels 1–24)</h2>
+        <h2 id="videos-heading">29 Plain-English Lab Video Guides (Lab 0 + Levels 1–28)</h2>
         <p class="lead">
           Every lab includes a short, no-spoiler 1080p conceptual guide explaining the quantum symbols, 3D Bloch compass, and circuit flow in everyday language—playable right here or inside the app with <code>[V]</code>.
         </p>
+        <div class="curriculum-toolbar">
+          <button type="button" class="btn-accordion-toggle" commandfor="video-curriculum-root" command="--toggle-all" aria-expanded="false">
+            <span class="expand-lbl">Expand all 5 Acts</span>
+            <span class="collapse-lbl">Collapse all Acts</span>
+          </button>
+          <a class="nav-link" id="yt-playlist-link" href="https://www.youtube.com/playlist?list=PLSA2BTNMzFZY" target="_blank" rel="noopener noreferrer">▶ Full YouTube Playlist (29 Guides)</a>
+        </div>
         <div id="video-curriculum-root"></div>
       </section>
 
@@ -1099,6 +1153,17 @@
             [23, "Level 23: Fixing Bit-Flip Glitches (QEC)", "Healing random single-rail X glitches by 2-out-of-3 majority vote.", "GeDqEqPRwxw"],
             [24, "Level 24: Grand Finale — Full Shield QEC", "Combining Hadamard walls, Spin-Echo, and 3-qubit voting to stop Z glitches.", "qyUrYTsx1TQ"]
           ]
+        },
+        {
+          pill: "ACT V",
+          label: "NISQ Chemistry, Entanglement Swapping, [[4,2,2]] & QPE Finale (Levels 25–28)",
+          open: false,
+          labs: [
+            [25, "Level 25: Molecule Energy Tuner (VQE)", "Tuning an Ry(-45) + CNOT dial to find a hydrogen molecule's lowest energy.", "bDYrRbuUugs"],
+            [26, "Level 26: Linking Strangers (Entanglement Swap)", "Entangling outer rails that never touch via middle-partner Bell readout.", "eDmL3gOv3HY"],
+            [27, "Level 27: Dual-Qubit Alarm ([[4,2,2]] Code)", "Packing two logical qubits into four rails to catch any X or Z glitch.", "w8Pnz9CvRnw"],
+            [28, "Level 28: The Quantum Protractor (QPE)", "Measuring a mystery gate's 5/8 turn angle onto a 3-qubit binary dial.", "J46oEu_UnOo"]
+          ]
         }
       ];
 
@@ -1191,11 +1256,51 @@
         }
       };
 
+      const toggleAllBtn = document.querySelector('[command="--toggle-all"][commandfor="video-curriculum-root"]');
+      const syncToggleBtnState = () => {
+        if (!toggleAllBtn) return;
+        const items = root.querySelectorAll(":scope > details");
+        const allOpen = items.length > 0 && Array.prototype.every.call(items, (d) => d.open);
+        toggleAllBtn.setAttribute("aria-expanded", String(allOpen));
+      };
+
+      const applyToggleAll = () => {
+        if (!toggleAllBtn) return;
+        const expand = toggleAllBtn.getAttribute("aria-expanded") !== "true";
+        for (const details of root.querySelectorAll(":scope > details")) {
+          details.open = expand;
+        }
+        syncToggleBtnState();
+      };
+
+      if (Object.hasOwn(HTMLButtonElement.prototype, "commandForElement")) {
+        document.addEventListener("command", (event) => {
+          if (event.command !== "--toggle-all" || event.target !== root) return;
+          applyToggleAll();
+        }, { capture: true });
+      } else if (toggleAllBtn) {
+        toggleAllBtn.addEventListener("click", applyToggleAll);
+      }
+
+      root.addEventListener("toggle", (event) => {
+        if (event.target instanceof HTMLDetailsElement && event.target.parentElement === root) {
+          syncToggleBtnState();
+        }
+      }, { capture: true });
+
       renderGroups({});
+      syncToggleBtnState();
       fetch("./videos.json", { cache: "no-cache" })
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
-          if (data && data.levels) renderGroups(data.levels);
+          if (data && data.playlist_url) {
+            const pl = document.getElementById("yt-playlist-link");
+            if (pl) pl.href = data.playlist_url;
+          }
+          if (data && data.levels) {
+            renderGroups(data.levels);
+            syncToggleBtnState();
+          }
         })
         .catch(() => {});
     })();

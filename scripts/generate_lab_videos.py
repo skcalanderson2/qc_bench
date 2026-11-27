@@ -1256,6 +1256,190 @@ def build_lab_scripts() -> List[LabScript]:
                 "Press Space to conquer all twenty-five labs and earn your Quantum Computing Mastery Certificate. Congratulations!",
             ],
         ),
+
+        # ---------------- LEVEL 25 ----------------
+        LabScript(
+            num=25,
+            slug="molecule_energy_tuner_vqe",
+            title="Molecule Energy Tuner (VQE)",
+            subtitle="Variational Quantum Eigensolver for Hydrogen (H2)",
+            act_label="ACT V • NISQ FRONTIER",
+            concept_tag="QUANTUM CHEMISTRY • RY(-45) + CNOT ANSATZ",
+            num_qubits=2,
+            inits=["|0>", "|0>"],
+            fixed_items=[],
+            bloch_mode="climb",
+            goal_badge="GOAL: H2 GROUND",
+            fail_banner="SINGLE-ORBITAL GUESS |01> ONLY REACHES 85%!",
+            fail_color=AMBER,
+            cards=[
+                HardwareCard("STARTING |01>", "1-Electron Orbital Guess", CYAN,
+                             "X on q[1] -> |01> (85.4% Match)",
+                             "Placing one electron in the lower orbital gives chemistry's classic starting approximation, called Hartree-Fock."),
+                HardwareCard("RY(-45) DIAL", "Variational Mixing Knob", ORANGE,
+                             "Tilts q[0] into 0.924|0> - 0.383|1>",
+                             "In VQE, a classical optimizer turns smooth angle dials until the molecule's measured energy hits bottom!"),
+                HardwareCard("CNOT BOND", "Correlated Electron Link", PURPLE,
+                             "0.924|01> - 0.383|10> (100% Ground State)",
+                             "Linking q[0] to q[1] lets the electron pair avoid each other with a minus-sign wave, unlocking true minimum energy."),
+            ],
+            pipeline=[
+                PipelineStage("X ON q[1]", "Prepare |01> Guess", RED),
+                PipelineStage("RY(-45) q[0]", "Tune Mixing Dial", ORANGE),
+                PipelineStage("CNOT 0->1", "Entangle Orbitals", PURPLE),
+                PipelineStage("GROUND STATE", "100% Min Energy!", GREEN),
+            ],
+            strategy_bullets=[
+                "Start by placing an X gate on q[1] to prepare the basic one-electron state |01>.",
+                "Try comparing Ry(+45) versus Ry(-45) on q[0] with Live Preview ON to see why wave sign matters for bonding!",
+                "Follow with CNOT from q[0] to q[1] to lock into 100% ground-state accuracy.",
+            ],
+            narration=[
+                "Welcome to Act Five, Level 25: Molecule Energy Tuner—the Variational Quantum Eigensolver, or VQE!",
+                "Simulating molecules for new medicines, catalysts, and batteries is one of the biggest real-world jobs for near-term quantum computers. Here, rails zero and one represent two electron orbitals in a hydrogen molecule. Placing an X gate on rail one puts the electron in the lower slot, ket zero-one, reaching eighty-five percent of the true answer.",
+                "Because electrons repel each other, nature lowers the molecule's energy even further by mixing ket zero-one with a small minus-sign splash of ket one-zero! In VQE, a quantum processor prepares a trial wave using a tunable rotation dial like R-Y, while a classical computer adjusts the angle until energy hits rock bottom.",
+                "Place X on rail one, dial rail zero to minus forty-five degrees with R-Y minus, and link rail zero to rail one with C-NOT—watching your live match score climb all the way to one hundred percent!",
+                "Press Space to verify the hydrogen ground state in just three optimal gates!",
+            ],
+        ),
+
+        # ---------------- LEVEL 26 ----------------
+        LabScript(
+            num=26,
+            slug="linking_strangers_entanglement_swap",
+            title="Linking Strangers (Entanglement Swap)",
+            subtitle="Entangling Outer Rails That Never Touch",
+            act_label="ACT V • NISQ FRONTIER",
+            concept_tag="QUANTUM REPEATERS • BELL CHECK + FEEDFORWARD",
+            num_qubits=4,
+            inits=["|0>", "|0>", "|0>", "|0>"],
+            fixed_items=[(0, 0, 1, "EPR 1", PURPLE), (0, 2, 3, "EPR 2", PURPLE), (3, 0, 0, "CLAMP", SILVER)],
+            bloch_mode="entangled",
+            goal_badge="q0-q3 |Phi+>",
+            fail_banner="OUTER RAILS q[0] & q[3] START UNLINKED!",
+            fail_color=AMBER,
+            cards=[
+                HardwareCard("TWO BELL PAIRS", "Separate Twin Halves", PURPLE,
+                             "(q0, q1) linked  &  (q2, q3) linked",
+                             "Top rail q[0] is sealed under clamped covers and never touches bottom rail q[3] at any point!"),
+                HardwareCard("MIDDLE CHECK", "CNOT(1->2) + H(1) + MCM", CYAN,
+                             "Joint Bell readout on partners q[1] & q[2]",
+                             "Measuring the two middle partners projects outer strangers q[0] and q[3] into one of four twin states."),
+                HardwareCard("FEEDFORWARD", "c->X (2->3) & c->Z (1->3)", AMBER,
+                             "Unscrambles all 4 branches into |Phi+>",
+                             "Sending both mid-readout bits down fast wires to q[3] locks q[0] and q[3] into 100% pure |Phi+> twins!"),
+            ],
+            pipeline=[
+                PipelineStage("2 EPR PAIRS", "(0,1) & (2,3)", PURPLE),
+                PipelineStage("BELL CHECK", "CNOT + H on (1,2)", CYAN),
+                PipelineStage("MID-READOUT", "MCM on q1 & q2", AMBER),
+                PipelineStage("c->X & c->Z", "Outer Twins q0-q3!", GREEN),
+            ],
+            strategy_bullets=[
+                "Notice that top rail q[0] is clamped—you cannot move it with SWAP gates!",
+                "Link middle partners q[1] -> q[2] with CNOT, place H on q[1], and measure both q[1] and q[2] with MCM.",
+                "Wire Feedforward X from q[2] to q[3] and Feedforward Z from q[1] to q[3] to complete the swap!",
+            ],
+            narration=[
+                "Welcome to Level 26: Linking Strangers—On-Chip Entanglement Swapping!",
+                "How can future quantum networks entangle qubits across continents, or link separate quantum chips, when the outer qubits never meet? Look at our four-rail processor: factory gates entangle top pair zero-and-one, and separately entangle bottom pair two-and-three, while rail zero is sealed under clamped covers.",
+                "The magic happens in the middle! When you perform a joint Bell measurement on the two middle partners—rail one and rail two—their separate links splice together, instantly projecting outer strangers zero and three into an entangled state!",
+                "Just like quantum teleportation, you must send both mid-circuit measurement bits forward to unscramble the four outcomes: place C-NOT from one to two, Hadamard on one, Mid-Readout on both one and two, then wire Feedforward X from two to three and Feedforward Z from one to three.",
+                "Fire your pulse and watch a glowing purple entanglement arc span all the way from rail zero to rail three!",
+            ],
+        ),
+
+        # ---------------- LEVEL 27 ----------------
+        LabScript(
+            num=27,
+            slug="dual_qubit_alarm_422_code",
+            title="Dual-Qubit Alarm ([[4,2,2]] Code)",
+            subtitle="Protecting Two Logical Qubits & Catching X or Z Glitches",
+            act_label="ACT V • FAULT TOLERANCE",
+            concept_tag="STABILIZER CODES • [[4,2,2]] SYNDROME ALARMS",
+            num_qubits=4,
+            inits=["|+>", "|1>", "|0>", "|0>"],
+            fixed_items=[(1, 0, 3, "ENCODE", PURPLE), (3, 0, 3, "X/Z GLITCH", RED)],
+            bloch_mode="entangled",
+            goal_badge="9/9 CHECKS OK",
+            fail_banner="UNPACK [[4,2,2]] TO RING X & Z SMOKE ALARMS!",
+            fail_color=RED,
+            cards=[
+                HardwareCard("[[4,2,2]] BLOCK", "Two Data Qubits in Four Rails", PURPLE,
+                             "Packs q[0] & q[1] with 2 helper rails",
+                             "Instead of needing 3 rails per qubit, modern codes share helper rails across multiple data qubits!"),
+                HardwareCard("Z-ALARM q[3]", "CNOT(3->2,1,0) + H(3)", CYAN,
+                             "Rings q[3] = 1 on ANY single Z sign-flip",
+                             "Any Z glitch on rails 0, 1, 2, or 3 bounces backward onto q[3] and flips q[3] to 1 after Hadamard!"),
+                HardwareCard("X-ALARM q[2]", "CNOT(1->2) + CNOT(0->2)", GREEN,
+                             "Rings q[2] = 1 on ANY single X bit-flip",
+                             "Recomputing even parity into q[2] catches a single bit-flip on ANY of the four rails 100% of the time!"),
+            ],
+            pipeline=[
+                PipelineStage("ENCODED 4Q", "Pre-Wired Left", PURPLE),
+                PipelineStage("X/Z GLITCH", "9 Hardware Tests", RED),
+                PipelineStage("UNDO q[3] FAN", "3 CNOTs + H(q3)", CYAN),
+                PipelineStage("UNDO PARITY", "2 CNOTs -> Alarm!", GREEN),
+            ],
+            strategy_bullets=[
+                "Look at the pre-wired 6-gate encoder on t0-t4: your job is to build its exact mirror image after t5!",
+                "First peel off q[3]'s fan-out with CNOT(3->2), CNOT(3->1), CNOT(3->0), and H(q3) to arm the Z-glitch alarm.",
+                "Finish with CNOT(1->2) and CNOT(0->2) so q[2] catches every single X glitch while clean data emerges intact!",
+            ],
+            narration=[
+                "Welcome to Level 27: Dual-Qubit Alarm—the Four-Two-Two Error-Detecting Code!",
+                "In Levels 23 and 24, protecting just one qubit took three physical rails. Real fault-tolerant architectures pack multiple logical qubits together so they share helper rails! On the left side of the chip, six factory gates encode two data qubits—rails zero and one—across all four rails right before a red glitch box tests nine cases: clean flight, an X flip on any rail, or a Z sign-flip on any rail!",
+                "In a Four-Two-Two stabilizer code, rails two and three act like dedicated smoke alarms. Unpacking the block in exact reverse order routes any wave-sign Z glitch onto rail three, and routes any bit-flip X glitch onto rail two!",
+                "Mirror the left-hand encoder step for step after column five: apply C-NOT from three to two, three to one, and three to zero, place Hadamard on rail three, then finish with C-NOT from one to two and zero to two.",
+                "Press Space to watch your six-gate unpacker pass all nine hardware fault tests!",
+            ],
+        ),
+
+        # ---------------- LEVEL 28 ----------------
+        LabScript(
+            num=28,
+            slug="the_quantum_protractor_qpe",
+            title="The Quantum Protractor (QPE)",
+            subtitle="Quantum Phase Estimation of a Mystery Gate Angle",
+            act_label="ACT V • GRAND FINALE",
+            concept_tag="PHASE ESTIMATION • EIGENSTATE + ECHO + QFT+",
+            num_qubits=4,
+            inits=["|0>", "|0>", "|0>", "|0>"],
+            fixed_items=[(2, 0, 0, "DRIFT", AMBER), (3, 0, 3, "CTRL-U", TEAL), (4, 0, 0, "DRIFT", AMBER)],
+            bloch_mode="rainbow",
+            goal_badge="ANGLE |101> (5/8)",
+            fail_banner="PREPARE |1> ON q[3], SHIELD DRIFT & UNSCRAMBLE!",
+            fail_color=TEAL,
+            cards=[
+                HardwareCard("TARGET |1>", "Flip q[3] ON First!", RED,
+                             "X on q[3] activates CTRL-U^(4,2,1)",
+                             "The mystery gate only stamps its turn angle when target rail q[3] is in its active eigenstate |1>!"),
+                HardwareCard("DIAL + ECHO", "H on q[0..2] + ECH(q[0])", GREEN,
+                             "Spins 3-bit dial & cancels amber drift",
+                             "Drag H across dial rails q[0..2] and place Spin-Echo on q[0] so magnetic wobble doesn't corrupt the top bit."),
+                HardwareCard("REVERSE QFT+", "7-Gate Wave Unscrambler", TEAL,
+                             "Focuses wave spiral -> |101> (225 deg)",
+                             "Running SWAP, H, CS+, and CT+ converts the kicked-back wave angles into the exact 3-bit reading 1-0-1!"),
+            ],
+            pipeline=[
+                PipelineStage("PREP RAILS", "H(0..2) + X(3) + ECH", CYAN),
+                PipelineStage("CTRL-U^4,2,1", "Phase Kickback", TEAL),
+                PipelineStage("REVERSE QFT+", "SWAP + H + CS+/CT+", PURPLE),
+                PipelineStage("DIAL |101>", "Exact 5/8 Angle!", GREEN),
+            ],
+            strategy_bullets=[
+                "Flip bottom target rail q[3] to |1> with X before t3—otherwise CTRL-U never fires!",
+                "Put dial rails q[0..2] into |+> with H and shield q[0]'s two amber drift squares using Spin-Echo (ECH).",
+                "Unscramble q[0..2] after t4 with Reverse QFT+ to read out binary 101 (5/8 of a circle = 225 degrees)!",
+            ],
+            narration=[
+                "Welcome to Level 28: The Quantum Protractor—Quantum Phase Estimation, our Act Five Grand Finale!",
+                "Quantum Phase Estimation, or QPE, is the master engine behind quantum chemistry and Shor's algorithm: it measures the exact turn angle of an unknown quantum gate onto a multi-qubit digital dial! At column three sits a Controlled-U ladder that fires four-times, two-times, and one-time powers of a mystery gate—flanked by two magnetic drift squares on rail zero.",
+                "First, remember that a controlled gate only kicks back phase when its target rail holds an active eigenstate—so flip bottom rail three from ket zero to ket one with an X gate, sweep Hadamards across dial rails zero, one, and two, and arm Spin-Echo on rail zero to cancel the magnetic drift.",
+                "After the mystery ladder stamps its wave spiral across your three dial rails, run the seven-gate Reverse Quantum Fourier Transform from rail two up to rail zero—converting those hidden phase twists into one crystal-clear binary reading: one-zero-one, or five-eighths of a full circle!",
+                "Press Space to complete all twenty-nine QC Bench labs and claim your updated Mastery Certificate!",
+            ],
+        ),
     ]
 
 
@@ -1478,7 +1662,7 @@ def render_scene_1_intro(lab: LabScript, t: float, total_prog: float) -> Image.I
     kicker = (
         "PLAIN-ENGLISH STARTER GUIDE  •  LAB 00"
         if lab.num == 0
-        else f"CONCEPTUAL LAB GUIDE  •  {lab.act_label}  •  LEVEL {lab.num:02d} OF 24"
+        else f"CONCEPTUAL LAB GUIDE  •  {lab.act_label}  •  LEVEL {lab.num:02d} OF 28"
     )
     kf = get_font(24, bold=True, mono=True)
     kb = d.textbbox((0, 0), kicker, font=kf)
@@ -1967,24 +2151,29 @@ def write_youtube_metadata(labs: List[LabScript], out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
     md_path = out_dir / "youtube_metadata.md"
     lines = [
-        "# QC Bench — YouTube Lab Guide Upload Metadata (Lab 0 + Levels 1–24)",
+        "# QC Bench — YouTube Lab Guide Upload Metadata (Lab 0 + Levels 1–28)",
         "",
-        "Upload each `.mp4` (and attach its matching `.srt` captions in YouTube Studio), then paste each YouTube URL or 11-character ID into `docs/videos.json` (`\"0\"` through `\"24\"`) and push to `main` — both the hosted WebAssembly app and installed macOS/Windows desktop apps will automatically light up the **Watch Video Guide [V]** button with zero rebuild!",
+        "Upload each `.mp4` (and attach its matching `.srt` captions in YouTube Studio), then paste each YouTube URL or 11-character ID into `docs/videos.json` (`\"0\"` through `\"28\"`) and push to `main` — both the hosted WebAssembly app and installed macOS/Windows desktop apps will automatically light up the **Watch Video Guide [V]** button with zero rebuild!",
         "",
     ]
+    def yt_safe(text: str) -> str:
+        # YouTube forbids literal ASCII '<' and '>' in titles and descriptions
+        return text.replace("->", "→").replace("<-", "←").replace("<", "⟨").replace(">", "⟩")
+
     for lab in labs:
         prefix = lab_heading_prefix(lab)
+        yt_title = yt_safe(f"QC Bench {prefix}: {lab.title} — {lab.subtitle}")[:100]
         lines.append(f"## {prefix}: {lab.title}")
         lines.append(f"- **Manifest Key in `docs/videos.json`:** `\"{lab.num}\"`")
         lines.append(f"- **Files:** `level_{lab.num:02d}_{lab.slug}.mp4` + `level_{lab.num:02d}_{lab.slug}.srt`")
-        lines.append(f"- **YouTube Title:** `QC Bench {prefix}: {lab.title} — {lab.subtitle}`")
+        lines.append(f"- **YouTube Title:** `{yt_title}`")
         lines.append("- **Description:**")
         lines.append("```text")
-        lines.append(f"Plain-English Quantum Computing Lab Guide for QC Bench {prefix}: {lab.title} (No Exact Spoilers!).")
+        lines.append(yt_safe(f"Plain-English Quantum Computing Lab Guide for QC Bench {prefix}: {lab.title} (No Exact Spoilers!)."))
         lines.append("")
-        lines.append(f"Topic: {lab.concept_tag}")
+        lines.append(yt_safe(f"Topic: {lab.concept_tag}"))
         for b in lab.strategy_bullets:
-            lines.append(f"• {b}")
+            lines.append(yt_safe(f"• {b}"))
         lines.append("")
         lines.append("▶ Play QC Bench Free in Browser (WebAssembly): https://skcalanderson2.github.io/qc_bench/play/")
         lines.append("⬇ Download macOS Universal & Windows Desktop Apps: https://skcalanderson2.github.io/qc_bench/")
@@ -2005,12 +2194,12 @@ def parse_level_range(spec: str) -> List[int]:
             out.extend(range(int(a), int(b) + 1))
         elif part:
             out.append(int(part))
-    return sorted(set(x for x in out if 0 <= x <= 24))
+    return sorted(set(x for x in out if 0 <= x <= 28))
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate QC Bench 1080p YouTube Lab Guide videos (Lab 0 - Level 24).")
-    parser.add_argument("--levels", default="0,1", help="Labs to generate, e.g. '0,1', '0-9', or '0-24'")
+    parser = argparse.ArgumentParser(description="Generate QC Bench 1080p YouTube Lab Guide videos (Lab 0 - Level 28).")
+    parser.add_argument("--levels", default="0,1", help="Labs to generate, e.g. '0,1', '25-28', or '0-28'")
     parser.add_argument("--voice", default="en-US-AndrewNeural", help="Microsoft Edge Neural TTS voice")
     parser.add_argument("--rate", default="+0%", help="Speech rate adjustment, e.g. '-5%' or '+5%'")
     parser.add_argument("--out", default="videos", help="Output directory (gitignored)")
@@ -2019,7 +2208,7 @@ def main() -> int:
 
     wanted = parse_level_range(args.levels)
     if not wanted:
-        print("No valid labs specified (0-24).", file=sys.stderr)
+        print("No valid labs specified (0-28).", file=sys.stderr)
         return 1
 
     all_labs = build_lab_scripts()

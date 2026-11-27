@@ -430,9 +430,11 @@ pub enum FixedBlockKind {
     BernsteinOracle { secret: u8 }, // Inner-product oracle f(x) = s . x mod 2 into bottom ancilla
     Grover2Q { marked: u8 },        // 2-qubit phase oracle flipping sign of |marked>
     Grover3Q { marked: u8 },        // 3-qubit phase oracle flipping sign of |marked>
-    ShorMod4,                       // 5-qubit modular oracle: |x>|00> -> |x>|x mod 4> (period r=4)
+    ShorMod4,                       // 4-qubit modular oracle (phi = 3/8)
     BitFlipFault3Q,                 // 3-qubit QEC fault channel testing I, X0, X1, X2
     PhaseFlipFault3Q,               // 3-qubit QEC fault channel testing I, Z0, Z1, Z2
+    Code422Fault,                   // 4-qubit [[4,2,2]] fault channel testing I, X0..X3, Z0..Z3
+    QpeEigenphase5,                 // 4-qubit QPE Controlled-U^(4,2,1) ladder (phi = 5/8 = 225 deg)
 }
 
 impl FixedBlockKind {
@@ -444,6 +446,8 @@ impl FixedBlockKind {
             FixedBlockKind::ShorMod4 => "SHOR U_mod",
             FixedBlockKind::BitFlipFault3Q => "X-FAULT CH",
             FixedBlockKind::PhaseFlipFault3Q => "Z-FAULT CH",
+            FixedBlockKind::Code422Fault => "X/Z GLITCH",
+            FixedBlockKind::QpeEigenphase5 => "CTRL-U^4,2,1",
         }
     }
 
@@ -453,6 +457,8 @@ impl FixedBlockKind {
             FixedBlockKind::Grover2Q { .. } | FixedBlockKind::Grover3Q { .. } => "ORACLE_GROVER",
             FixedBlockKind::ShorMod4 => "ORACLE_SHOR",
             FixedBlockKind::BitFlipFault3Q | FixedBlockKind::PhaseFlipFault3Q => "QEC_FAULT",
+            FixedBlockKind::Code422Fault => "CODE_422",
+            FixedBlockKind::QpeEigenphase5 => "ORACLE_QPE",
         }
     }
 }
@@ -520,6 +526,21 @@ pub enum TargetSpec {
         label: String,
         ancilla_qubit: usize,
     },
+    /// Reduced 2-qubit Bell pair `|Phi+> = (|00> + |11>)/sqrt(2)` fidelity on `(qa, qb)` across all branches
+    /// (used for On-Chip Entanglement Swapping where middle partner rails are measured mid-circuit).
+    SubregisterBellPair {
+        label: String,
+        qa: usize,
+        qb: usize,
+        min_fidelity: f64,
+    },
+    /// `[[4,2,2]]` Error-Detecting Code verifier: checks intact 2-qubit logical state on `(q[0], q[1])`
+    /// with `(q[2], q[3]) == |00>` when fault-free, AND 100% syndrome alarm on `q[2]` (for X0..X3)
+    /// and `q[3]` (for Z0..Z3)!
+    ErrorDetect422 {
+        label: String,
+        min_fidelity: f64,
+    },
     /// Free-Build Sandbox mode (exploratory readout, always displays live fidelity/entropy).
     Sandbox,
 }
@@ -533,7 +554,9 @@ impl TargetSpec {
             | TargetSpec::ChannelTransfer { label, .. }
             | TargetSpec::ChshGame { label, .. }
             | TargetSpec::ShorPeriod4Spectrum { label, .. }
-            | TargetSpec::SwapTest { label, .. } => label.as_str(),
+            | TargetSpec::SwapTest { label, .. }
+            | TargetSpec::SubregisterBellPair { label, .. }
+            | TargetSpec::ErrorDetect422 { label, .. } => label.as_str(),
             TargetSpec::Sandbox => "SANDBOX EXPLORER",
         }
     }
@@ -606,6 +629,21 @@ pub enum SandboxTool {
     Hazard(CellHazard),
     CycleInit,
     ToggleCoupler,
+    ToggleLock,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SandboxShareTab {
+    ShareImport,
+    ChallengeBuilder,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChallengeTargetKind {
+    FullState,
+    SingleQubit,
+    BasisProb,
+    ChannelTransfer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -617,6 +655,7 @@ pub enum Overlay {
     Glossary,
     Inspector,
     SandboxShare,
+    ChallengeInfo,
     LabReport,
     #[cfg(not(target_arch = "wasm32"))]
     Update,

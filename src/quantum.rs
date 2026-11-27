@@ -672,6 +672,35 @@ impl QuantumRegister {
                     }
                 }
             }
+            FixedBlockKind::Code422Fault => {
+                if (1..=4).contains(&fault_case) {
+                    let target_q = blk.q_start + (fault_case - 1);
+                    if target_q <= blk.q_end {
+                        self.apply_x(target_q);
+                    }
+                } else if (5..=8).contains(&fault_case) {
+                    let target_q = blk.q_start + (fault_case - 5);
+                    if target_q <= blk.q_end {
+                        self.apply_z(target_q);
+                    }
+                }
+            }
+            FixedBlockKind::QpeEigenphase5 => {
+                // 4-qubit QPE Controlled-U^(4,2,1) Eigenphase Ladder (phi = 5/8 = 0.101_2 = 225 deg):
+                // Counting dial (q0, q1, q2), eigenstate rail q3:
+                //   q0 (4x): 4 * (5/8) * 2*pi = 5*pi == pi
+                //   q1 (2x): 2 * (5/8) * 2*pi = 5*pi/2 == +pi/2
+                //   q2 (1x): 1 * (5/8) * 2*pi = 5*pi/4 == -3*pi/4
+                if blk.q_start + 3 < self.num_qubits {
+                    let q0 = blk.q_start;
+                    let q1 = blk.q_start + 1;
+                    let q2 = blk.q_start + 2;
+                    let qu = blk.q_start + 3;
+                    self.apply_cphase(qu, q0, PI);
+                    self.apply_cphase(qu, q1, PI * 0.5);
+                    self.apply_cphase(qu, q2, -3.0 * FRAC_PI_4);
+                }
+            }
         }
     }
 
@@ -801,6 +830,33 @@ impl QuantumRegister {
         }
         // For a maximally entangled Bell state, ||rho_ab - rho_a (x) rho_b||_F^2 = 0.75
         (corr2 / 0.75).sqrt().clamp(0.0, 1.0)
+    }
+
+    /// Reduced 2-qubit fidelity `<Phi+| rho_{ab} |Phi+>` on rails `(qa, qb)` across all measurement branches.
+    pub fn fidelity_with_bell_pair(&self, qa: usize, qb: usize) -> f64 {
+        if qa >= self.num_qubits || qb >= self.num_qubits || qa == qb {
+            return 0.0;
+        }
+        let ma = self.bit_mask(qa);
+        let mb = self.bit_mask(qb);
+        let dim = 1usize << self.num_qubits;
+        let mut rho00 = 0.0;
+        let mut rho33 = 0.0;
+        let mut rho03_re = 0.0;
+        for br in &self.branches {
+            for env in 0..dim {
+                if (env & ma) != 0 || (env & mb) != 0 {
+                    continue;
+                }
+                let a00 = br.amps[env];
+                let a11 = br.amps[env | ma | mb];
+                rho00 += br.weight * a00.norm_sqr();
+                rho33 += br.weight * a11.norm_sqr();
+                rho03_re += br.weight * (a00 * a11.conj()).re;
+            }
+        }
+        let raw = 0.5 * (rho00 + rho33 + 2.0 * rho03_re);
+        (raw * self.coherence * (1.0 - self.bomb_exploded_prob)).clamp(0.0, 1.0)
     }
 
     /// Exact statevector fidelity `<goal | rho | goal> * coherence * (1 - bomb_exploded)`.

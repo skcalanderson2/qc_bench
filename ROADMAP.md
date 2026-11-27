@@ -1,6 +1,6 @@
 # QC Bench — Future Roadmap & Expansion Plan
 
-Current shipped release: **`v1.0.3`** (`Lab 0` Plain-English Symbols Primer + **24 Campaign Levels** across Acts I–IV = **25 Total Labs**, all **25/25 YouTube Lab Video Guides** live `[V]`, Free-Build Sandbox + `#bp=` & `#challenge=` share links, Live Statevector / 1,024-Shot / OpenQASM 3.0 Inspector `[K]`, `+10ns` Column Debugger `[.]`, 3D Bloch Globes, 1–3 Star Efficiency Ratings, Lab Report & Printable Completion Certificate `[G]`, Touch Erase `[X]`, and Colorblind Phase Glyphs `[C]`).
+Current shipped release: **`v1.1.0`** (`Lab 0` Plain-English Symbols Primer + **28 Campaign Levels** across Acts I–V = **29 Total Labs**, all **29/29 YouTube Lab Video Guides** live `[V]`, Free-Build Sandbox + `#bp=` & Educator `#challenge=` Builder with SHA-256 student verification receipts, Live Statevector / 1,024-Shot / OpenQASM 2.0 & 3.0 Importer + Exporter `[K]`, Click-and-Drag Gate Painting, `+10ns` Column Debugger `[.]`, 3D Bloch Globes, 1–3 Star Efficiency Ratings, Lab Report & Printable Completion Certificate `[G]`, Touch Erase `[X]`, and Colorblind Phase Glyphs `[C]`).
 
 ---
 
@@ -35,19 +35,20 @@ Current shipped release: **`v1.0.3`** (`Lab 0` Plain-English Symbols Primer + **
 
 ---
 
-## Phase 4 — Classroom & Sandbox Power Tools (Next)
-* **Goal:** Turn QC Bench into a seamless classroom authoring & Qiskit/OpenQASM companion tool.
-* **Key Tasks:**
-  1. **Dedicated Educator Challenge Builder:** Custom goal prompt editor, per-gate inventory budgets, locked chip hazards, and student verification codes for `#challenge=` links.
-  2. **OpenQASM 3.0 Importer:** Paste standard `OPENQASM` circuits into Sandbox Mode to visualize their Bloch trajectories and entanglement arcs step-by-step.
-  3. **Click-and-Drag Sandbox Editing:** Rapidly paint or erase gates and hazards across columns/rails.
+## Phase 4 — Classroom & Sandbox Power Tools (Completed)
+* **Status:** Completed & verified (`cargo test` + `wasm32-unknown-unknown`).
+* **Delivered:**
+  1. **Dedicated Educator Challenge Builder (`src/sim.rs`, `src/ui_modals.rs`):** Two-tab Sandbox Share & Assignment Studio with custom student goal prompts, 4 grading modes (`FULL STATE`, `SINGLE RAIL`, `MEASUREMENT ODDS`, `|psi> TRANSFER`), per-gate student inventory budgets, `Lock/Unlock Gate [FIXED]` chip pre-wiring, `TEST AS STUDENT` playtesting, deterministic 4-hex Assignment IDs, and SHA-256 tamper-evident `QCC-XXXX-XS-XXXXXX` student verification receipts + instructor verifier.
+  2. **OpenQASM 2.0 / 3.0 Importer (`src/qasm.rs`, `src/ui_modals.rs`):** Paste or edit standard Qiskit / OpenQASM 2.0 & 3.0 circuits (`qubit`/`qreg`, broadcast gates, `rx`/`ry`/`rz`/`p`/`sx`/`cp` angle expressions, `cx`/`cz`/`swap`/`ccx`/`cswap`, barriers, mid-circuit `measure` + `if (c == 1)` classical feedforward) inside `Quantum Inspector [K]` or `LABS / SHARE` to visualize 3D Bloch trajectories and entanglement arcs step-by-step.
+  3. **Click-and-Drag Sandbox & Campaign Editing (`src/render_bench.rs`, `src/sim.rs`):** Smoothly drag-paint 1-qubit gates and chip hazards or right-drag / `[X]` drag-erase across columns and rails with single-step Undo grouping per stroke.
 
 ---
 
-## Phase 5 — Act V Expansion (`Levels 25–28`: NISQ & Early Fault-Tolerant Frontier)
-* **Goal:** Introduce modern hybrid quantum-classical and fault-tolerant building blocks in plain language.
-* **Planned Labs:**
-  1. **Level 25 — Variational Quantum Eigensolver (`VQE`):** Tune rotation dials to find the lowest-energy state of a two-qubit molecule.
-  2. **Level 26 — On-Chip Entanglement Swapping:** Link two qubits that never touch by performing a Bell measurement on their partners.
-  3. **Level 27 — `[[4,2,2]]` Error-Detecting Code:** Protect two logical qubits at once and catch any single X or Z glitch.
-  4. **Level 28 — Quantum Phase Estimation (`QPE`):** Measure an unknown gate's exact turn angle onto a multi-qubit dial.
+## Phase 5 — Act V Expansion (`Levels 25–28`: NISQ & Early Fault-Tolerant Frontier) (Completed)
+* **Status:** Completed & verified across all **29 Campaign Labs (`Lab 0` + `Levels 1–28`, 87 Stars)** + all **29/29 YouTube Lab Video Guides** published & live in `docs/videos.json` and `docs/index.html`.
+* **Delivered:**
+  1. **Level 25 — Molecule Energy Tuner (`VQE`):** Tune a two-orbital hydrogen ($H_2$) hardware-efficient ansatz (`X(q1)` + `Ry(-45)` + `CNOT`) from the 85.4% Hartree-Fock guess to the 100% correlated ground state.
+  2. **Level 26 — Linking Strangers (On-Chip Entanglement Swapping):** Splice two separate Bell pairs `(q0, q1)` and `(q2, q3)` via a middle-rail Bell measurement (`CNOT` + `H` + `MCM`) and `c->X` / `c->Z` feedforward to entangle clamped outer strangers `q[0]` and `q[3]` across all 4 readout branches.
+  3. **Level 27 — Dual-Qubit Alarm (`[[4,2,2]]` Error-Detecting Code):** Unpack two logical qubits encoded across four rails and pass all 9 hardware verification branches (3 multi-qubit clean probes + all 4 X-faults ringing `q[2]` + all 4 Z-faults ringing `q[3]`).
+  4. **Level 28 — The Quantum Protractor (`QPE` Finale):** Prepare active eigenstate `|1>` on `q[3]`, shield magnetic drift on `q[0]` with `Spin-Echo`, and unscramble `CTRL-U^(4,2,1)` phase kickback via Reverse `QFT+` to measure the exact 3-bit angle `|101>` (`5/8 = 225 deg`).
+  5. **Glossary, Hardware Encyclopedia & Video Generator:** Added plain-English `VQE`, `E-SWAP`, `[[4,2,2]]`, and `QPE` glossary entries, `CODE_422` & `ORACLE_QPE` hardware specs, and full 5-scene scripts for `Levels 25–28` in `scripts/generate_lab_videos.py`.

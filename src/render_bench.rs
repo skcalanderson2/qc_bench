@@ -2,7 +2,7 @@
 
 use crate::model::*;
 use crate::quantum::phase_color_and_glyph;
-use crate::sim::ChipSim;
+use crate::sim::{ChipSim, DragStrokeMode};
 use egui::{
     Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2,
 };
@@ -209,6 +209,7 @@ pub fn draw_qpu_bench(ui: &mut Ui, sim: &mut ChipSim, allow_input: bool) -> Benc
 
     egui::ScrollArea::both()
         .id_salt("qpu_bench_scroll")
+        .drag_to_scroll(false)
         .auto_shrink([false, false])
         .show(ui, |ui| {
             let (canvas_rect, resp) =
@@ -693,21 +694,30 @@ pub fn draw_qpu_bench(ui: &mut Ui, sim: &mut ChipSim, allow_input: bool) -> Benc
                 p.circle_filled(Pos2::new(px, py), 2.6, c);
             }
 
-            // Mouse / Touch Interaction & Rich Hover Tooltips
+            // Mouse / Touch / Click-and-Drag Interaction & Rich Hover Tooltips
+            let (shift_held, pri_pressed, pri_down, sec_pressed, sec_down) = ui.input(|i| {
+                (
+                    i.modifiers.shift,
+                    i.pointer.button_pressed(egui::PointerButton::Primary),
+                    i.pointer.button_down(egui::PointerButton::Primary),
+                    i.pointer.button_pressed(egui::PointerButton::Secondary),
+                    i.pointer.button_down(egui::PointerButton::Secondary),
+                )
+            });
+
+            if !allow_input || (!pri_down && !sec_down) {
+                sim.end_drag_stroke();
+            }
+
             if let Some((hc, hq)) = hovered_cell {
-                let shift_held = ui.input(|i| i.modifiers.shift);
                 if allow_input {
-                    if resp.clicked() {
-                        if shift_held {
-                            if let Some(op) = sim.op_at(hc, hq) {
-                                action.inspect_doc = Some(op.kind.doc_key());
-                            } else if let Some(blk) = sim.fixed_block_at(hc, hq) {
-                                action.inspect_doc = Some(blk.kind.doc_key());
-                            } else if let Some(haz) = sim.cell_hazard(hc, hq) {
-                                action.inspect_doc = Some(haz.doc_key());
-                            }
-                        } else {
-                            sim.click_cell(hc, hq);
+                    if shift_held && resp.clicked() {
+                        if let Some(op) = sim.op_at(hc, hq) {
+                            action.inspect_doc = Some(op.kind.doc_key());
+                        } else if let Some(blk) = sim.fixed_block_at(hc, hq) {
+                            action.inspect_doc = Some(blk.kind.doc_key());
+                        } else if let Some(haz) = sim.cell_hazard(hc, hq) {
+                            action.inspect_doc = Some(haz.doc_key());
                         }
                     } else if resp.middle_clicked() {
                         if let Some(op) = sim.op_at(hc, hq) {
@@ -717,8 +727,27 @@ pub fn draw_qpu_bench(ui: &mut Ui, sim: &mut ChipSim, allow_input: bool) -> Benc
                         } else if let Some(haz) = sim.cell_hazard(hc, hq) {
                             action.inspect_doc = Some(haz.doc_key());
                         }
-                    } else if resp.secondary_clicked() {
-                        sim.remove_at(hc, hq);
+                    } else if !shift_held {
+                        // Right-click or Right-drag erases across cells
+                        if sec_pressed || (sec_down && sim.is_dragging_stroke()) {
+                            sim.apply_drag_cell(hc, hq, DragStrokeMode::Erase);
+                        } else if pri_pressed {
+                            if let Some(mode) = sim.active_drag_mode_for_primary(hc, hq) {
+                                sim.apply_drag_cell(hc, hq, mode);
+                            }
+                        } else if pri_down && sim.is_dragging_stroke() {
+                            if let Some(mode) = sim.current_drag_stroke() {
+                                sim.apply_drag_cell(hc, hq, mode);
+                            }
+                        } else if !sim.is_dragging_stroke()
+                            && sim.active_drag_mode_for_primary(hc, hq).is_none()
+                            && (resp.clicked()
+                                || (resp.drag_stopped_by(egui::PointerButton::Primary)
+                                    && resp.drag_delta().length() < 18.0))
+                        {
+                            // Multi-qubit 2Q/3Q anchor click, CycleInit, ToggleCoupler, or ToggleLock
+                            sim.click_cell(hc, hq);
+                        }
                     }
                 }
 
@@ -802,6 +831,18 @@ fn draw_placed_op(
                 Stroke::new(2.8_f32, col_accent),
             );
         }
+    }
+
+    if arity >= 2 && op.fixed {
+        let top_q = op.span_range().0;
+        let top_y = grid_top + (top_q as f32 + 0.5) * BENCH_TILE_PX;
+        p.text(
+            Pos2::new(col_x, top_y - 22.0),
+            Align2::CENTER_CENTER,
+            "FIXED",
+            FontId::monospace(8.0),
+            ACCENT_AMBER,
+        );
     }
 
     match op.kind {

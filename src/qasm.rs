@@ -1,6 +1,7 @@
-//! OpenQASM 3.0 exporter for Campaign and Sandbox quantum circuits.
+//! OpenQASM 2.0 / 3.0 exporter and importer for Campaign and Sandbox quantum circuits.
 
 use crate::model::*;
+use std::collections::BTreeMap;
 
 /// Exports a clean, standard `OPENQASM 3.0;` program representing the current QPU bench.
 pub fn export_openqasm3(
@@ -128,6 +129,22 @@ pub fn export_openqasm3(
                 FixedBlockKind::PhaseFlipFault3Q => {
                     out.push_str(&format!("// Column {col}: 3-Qubit Phase-Flip Fault Channel\n"));
                 }
+                FixedBlockKind::Code422Fault => {
+                    out.push_str(&format!(
+                        "// Column {col}: [[4,2,2]] Single-Qubit X/Z Fault Channel\n"
+                    ));
+                }
+                FixedBlockKind::QpeEigenphase5 => {
+                    let s = blk.q_start;
+                    out.push_str(&format!(
+                        "// Column {col}: QPE Controlled-U^(4,2,1) Eigenphase Ladder (phi = 5/8 = 225 deg)\ncz q[{}], q[{s}];\ncp(pi/2) q[{}], q[{}];\ncp(-3*pi/4) q[{}], q[{}];\n",
+                        s + 3,
+                        s + 3,
+                        s + 1,
+                        s + 3,
+                        s + 2
+                    ));
+                }
             }
         }
 
@@ -167,4 +184,962 @@ pub fn export_openqasm3(
 
     out.push_str("\nc = measure q;\n");
     out
+}
+
+/// Returns true if `s` looks like an OpenQASM 2.0/3.0 program rather than JSON or a `#bp=` link.
+pub fn looks_like_qasm(s: &str) -> bool {
+    let t = s.trim();
+    if t.is_empty() || t.starts_with('{') || t.contains("#bp=") || t.contains("#challenge=") {
+        return false;
+    }
+    let lower = t.to_ascii_lowercase();
+    lower.contains("openqasm")
+        || lower.contains("qubit[")
+        || lower.contains("qreg ")
+        || (lower.contains("q[") && lower.contains(';'))
+}
+
+#[derive(Debug, Clone)]
+struct QRegMap {
+    /// `(reg_name -> (base_rail, size))`
+    regs: Vec<(String, usize, usize)>,
+    total: usize,
+    explicit: bool,
+}
+
+impl QRegMap {
+    fn new() -> Self {
+        Self {
+            regs: Vec::new(),
+            total: 0,
+            explicit: false,
+        }
+    }
+
+    fn declare(&mut self, name: &str, size: usize) -> Result<(), String> {
+        if size == 0 {
+            return Err(format!("Register '{name}' must have at least 1 qubit."));
+        }
+        if self.regs.iter().any(|(n, _, _)| n == name) {
+            return Err(format!("Duplicate quantum register '{name}'."));
+        }
+        if self.total + size > MAX_QUBITS {
+            return Err(format!(
+                "Circuit declares {} qubits, exceeding QC Bench's {MAX_QUBITS}-qubit QPU limit.",
+                self.total + size
+            ));
+        }
+        let base = self.total;
+        self.regs.push((name.to_string(), base, size));
+        self.total += size;
+        self.explicit = true;
+        Ok(())
+    }
+
+    fn resolve(&mut self, arg: &str) -> Result<Vec<usize>, String> {
+        let a = arg.trim();
+        if let Some((rname, rest)) = a.split_once('[') {
+            let rname = rname.trim();
+            let idx_str = rest
+                .strip_suffix(']')
+                .ok_or_else(|| format!("Malformed qubit operand '{a}'."))?
+                .trim();
+            let idx: usize = idx_str
+                .parse()
+                .map_err(|_| format!("Invalid qubit index in '{a}'."))?;
+
+            if !self.explicit {
+                if idx >= MAX_QUBITS {
+                    return Err(format!(
+                        "Qubit index {idx} in '{a}' exceeds the {MAX_QUBITS}-qubit QPU limit."
+                    ));
+                }
+                if let Some(entry) = self.regs.iter_mut().find(|(n, _, _)| n == rname) {
+                    if idx + 1 > entry.2 {
+                        let grow = (idx + 1) - entry.2;
+                        if self.total + grow > MAX_QUBITS {
+                            return Err(format!(
+                                "Circuit exceeds QC Bench's {MAX_QUBITS}-qubit QPU limit."
+                            ));
+                        }
+                        entry.2 += grow;
+                        self.total += grow;
+                    }
+                    return Ok(vec![entry.1 + idx]);
+                } else {
+                    if self.total + idx + 1 > MAX_QUBITS {
+                        return Err(format!(
+                            "Circuit exceeds QC Bench's {MAX_QUBITS}-qubit QPU limit."
+                        ));
+                    }
+                    let base = self.total;
+                    self.regs.push((rname.to_string(), base, idx + 1));
+                    self.total += idx + 1;
+                    return Ok(vec![base + idx]);
+                }
+            }
+
+            let (_, base, size) = self
+                .regs
+                .iter()
+                .find(|(n, _, _)| n == rname)
+                .ok_or_else(|| format!("Unknown quantum register '{rname}' in '{a}'."))?;
+            if idx >= *size {
+                return Err(format!(
+                    "Qubit '{rname}[{idx}]' is out of range for register '{rname}' of size {size}."
+                ));
+            }
+            Ok(vec![*base + idx])
+        } else {
+            // Unindexed register name (either 1-qubit scalar `qubit q0;` or broadcast `h q;`)
+            if let Some((_, base, size)) = self.regs.iter().find(|(n, _, _)| n == a) {
+                Ok((*base..(*base + *size)).collect())
+            } else {
+                Err(format!("Unknown qubit or register '{a}'."))
+            }
+        }
+    }
+}
+
+/// Evaluates common OpenQASM angle expressions (`pi/4`, `-pi/2`, `3*pi/4`, `0.785398`, `2*pi/8`).
+fn eval_qasm_angle(expr: &str) -> Result<f64, String> {
+    let s: String = expr.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    if s.is_empty() {
+        return Err("Empty gate angle expression.".into());
+    }
+    let s_lower = s.to_ascii_lowercase().replace("π", "pi");
+    parse_add_sub(&s_lower)
+}
+
+fn parse_add_sub(s: &str) -> Result<f64, String> {
+    let bytes = s.as_bytes();
+    let mut depth = 0i32;
+    let mut split_pos = None;
+    for i in (0..bytes.len()).rev() {
+        match bytes[i] {
+            b')' => depth += 1,
+            b'(' => depth -= 1,
+            b'+' | b'-' if depth == 0 && i > 0 => {
+                let prev = bytes[i - 1];
+                if prev != b'*' && prev != b'/' && prev != b'e' && prev != b'E' {
+                    split_pos = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(pos) = split_pos {
+        let lhs = parse_add_sub(&s[..pos])?;
+        let rhs = parse_mul_div(&s[pos + 1..])?;
+        if bytes[pos] == b'+' {
+            Ok(lhs + rhs)
+        } else {
+            Ok(lhs - rhs)
+        }
+    } else {
+        parse_mul_div(s)
+    }
+}
+
+fn parse_mul_div(s: &str) -> Result<f64, String> {
+    let bytes = s.as_bytes();
+    let mut depth = 0i32;
+    let mut split_pos = None;
+    for i in (0..bytes.len()).rev() {
+        match bytes[i] {
+            b')' => depth += 1,
+            b'(' => depth -= 1,
+            b'*' | b'/' if depth == 0 => {
+                split_pos = Some(i);
+                break;
+            }
+            _ => {}
+        }
+    }
+    if let Some(pos) = split_pos {
+        let lhs = parse_mul_div(&s[..pos])?;
+        let rhs = parse_atom(&s[pos + 1..])?;
+        if bytes[pos] == b'*' {
+            Ok(lhs * rhs)
+        } else {
+            if rhs.abs() < 1e-12 {
+                return Err("Division by zero in OpenQASM angle.".into());
+            }
+            Ok(lhs / rhs)
+        }
+    } else {
+        parse_atom(s)
+    }
+}
+
+fn parse_atom(s: &str) -> Result<f64, String> {
+    if let Some(rest) = s.strip_prefix('-') {
+        return Ok(-parse_atom(rest)?);
+    }
+    if let Some(rest) = s.strip_prefix('+') {
+        return parse_atom(rest);
+    }
+    if let Some(inner) = s.strip_prefix('(').and_then(|r| r.strip_suffix(')')) {
+        return parse_add_sub(inner);
+    }
+    if s == "pi" {
+        return Ok(std::f64::consts::PI);
+    }
+    if s == "tau" {
+        return Ok(std::f64::consts::TAU);
+    }
+    s.parse::<f64>()
+        .map_err(|_| format!("Unsupported angle token '{s}' in OpenQASM gate."))
+}
+
+/// Normalizes an angle (radians) into `(-pi, pi]` and snaps to integer multiples of `pi/4` (`k in -3..=4`).
+fn snap_quarter_pi(theta: f64, gate_name: &str) -> Result<i32, String> {
+    let tau = std::f64::consts::TAU;
+    let mut wrapped = theta % tau;
+    if wrapped <= -std::f64::consts::PI {
+        wrapped += tau;
+    } else if wrapped > std::f64::consts::PI {
+        wrapped -= tau;
+    }
+    let step = std::f64::consts::FRAC_PI_4;
+    let k = (wrapped / step).round() as i32;
+    if (wrapped - (k as f64) * step).abs() > 0.035 {
+        return Err(format!(
+            "Gate '{gate_name}({theta:.4})' uses an angle that is not a multiple of pi/4 (45 deg)."
+        ));
+    }
+    let norm_k = if k == -4 { 4 } else { k };
+    Ok(norm_k)
+}
+
+fn decompose_rz_steps(k: i32) -> Vec<Placeable> {
+    match k {
+        0 => vec![],
+        1 => vec![Placeable::T],
+        -1 => vec![Placeable::Tdg],
+        2 => vec![Placeable::S],
+        -2 => vec![Placeable::Sdg],
+        3 => vec![Placeable::S, Placeable::T],
+        -3 => vec![Placeable::Sdg, Placeable::Tdg],
+        4 | -4 => vec![Placeable::Z],
+        _ => vec![],
+    }
+}
+
+fn decompose_ry_steps(k: i32) -> Vec<Placeable> {
+    match k {
+        0 => vec![],
+        1 => vec![Placeable::Ry45],
+        -1 => vec![Placeable::RyM45],
+        2 => vec![Placeable::Ry45, Placeable::Ry45],
+        -2 => vec![Placeable::RyM45, Placeable::RyM45],
+        3 => vec![Placeable::Ry45, Placeable::Ry45, Placeable::Ry45],
+        -3 => vec![Placeable::RyM45, Placeable::RyM45, Placeable::RyM45],
+        // Exact matrix identity: Ry(pi) = [[0, -1], [1, 0]] = X * Z (Z applied first, then X!)
+        4 | -4 => vec![Placeable::Z, Placeable::X],
+        _ => vec![],
+    }
+}
+
+fn decompose_cp_steps(k: i32) -> Vec<Placeable> {
+    match k {
+        0 => vec![],
+        1 => vec![Placeable::Cp45],
+        -1 => vec![Placeable::CpM45],
+        2 => vec![Placeable::Cp90],
+        -2 => vec![Placeable::CpM90],
+        3 => vec![Placeable::Cp90, Placeable::Cp45],
+        -3 => vec![Placeable::CpM90, Placeable::CpM45],
+        4 | -4 => vec![Placeable::Cz],
+        _ => vec![],
+    }
+}
+
+fn preprocess_qasm_lines(raw: &str) -> (Option<String>, String) {
+    let mut extracted_title = None;
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut in_block_comment = false;
+
+    for line in raw.lines() {
+        let mut cur = line;
+        // Handle block comments `/* ... */`
+        let mut line_buf = String::new();
+        while !cur.is_empty() {
+            if in_block_comment {
+                if let Some((_, after)) = cur.split_once("*/") {
+                    in_block_comment = false;
+                    cur = after;
+                } else {
+                    cur = "";
+                }
+            } else if let Some((before, after)) = cur.split_once("/*") {
+                line_buf.push_str(before);
+                in_block_comment = true;
+                cur = after;
+            } else {
+                line_buf.push_str(cur);
+                cur = "";
+            }
+        }
+
+        if let Some((code_part, comment_part)) = line_buf.split_once("//") {
+            let c_trim = comment_part.trim();
+            if let Some(t) = c_trim
+                .strip_prefix("Generated by QC Bench —")
+                .or_else(|| c_trim.strip_prefix("Generated by QC Bench -"))
+            {
+                let t = t.trim();
+                if !t.is_empty() {
+                    extracted_title = Some(t.to_string());
+                }
+            }
+            let c_low = c_trim.to_ascii_lowercase();
+            let code_trim = code_part.trim();
+            if code_trim.to_ascii_lowercase().starts_with("barrier ") && c_low.contains("spin-echo") {
+                // Convert QC Bench's `barrier q[k]; // Hahn Spin-Echo DD` back to `echo q[k];`
+                let rest = &code_trim["barrier ".len()..];
+                cleaned.push_str("echo ");
+                cleaned.push_str(rest);
+                cleaned.push('\n');
+                continue;
+            } else if code_trim.is_empty() {
+                if let Some(q_arg) = c_trim.strip_prefix("DRAG pulse calibration armed on ") {
+                    cleaned.push_str(&format!("drag {};\n", q_arg.trim()));
+                    continue;
+                } else if let Some(q_arg) = c_trim.strip_prefix("Tunable coupler ZZ isolator armed on ") {
+                    cleaned.push_str(&format!("isol {};\n", q_arg.trim()));
+                    continue;
+                } else if let Some(q_part) = c_trim.strip_suffix("prepared in arbitrary input |psi>") {
+                    cleaned.push_str(&format!("__init_psi {};\n", q_part.trim()));
+                    continue;
+                }
+            }
+            cleaned.push_str(code_part);
+            cleaned.push('\n');
+        } else {
+            cleaned.push_str(&line_buf);
+            cleaned.push('\n');
+        }
+    }
+
+    (extracted_title, cleaned)
+}
+
+fn split_qasm_statements(src: &str) -> Vec<String> {
+    let mut stmts = Vec::new();
+    let mut cur = String::new();
+    let mut paren_depth = 0i32;
+    let mut brace_depth = 0i32;
+
+    for ch in src.chars() {
+        match ch {
+            '(' => {
+                paren_depth += 1;
+                cur.push(ch);
+            }
+            ')' => {
+                paren_depth = (paren_depth - 1).max(0);
+                cur.push(ch);
+            }
+            '{' => {
+                brace_depth += 1;
+                cur.push(ch);
+            }
+            '}' => {
+                brace_depth = (brace_depth - 1).max(0);
+                cur.push(ch);
+                if brace_depth == 0 && paren_depth == 0 {
+                    let s = cur.trim().to_string();
+                    if !s.is_empty() {
+                        stmts.push(s);
+                    }
+                    cur.clear();
+                }
+            }
+            ';' if brace_depth == 0 && paren_depth == 0 => {
+                let s = cur.trim().to_string();
+                if !s.is_empty() {
+                    stmts.push(s);
+                }
+                cur.clear();
+            }
+            '\n' | '\r' | '\t' => {
+                cur.push(' ');
+            }
+            _ => cur.push(ch),
+        }
+    }
+    let tail = cur.trim();
+    if !tail.is_empty() {
+        stmts.push(tail.to_string());
+    }
+    stmts
+}
+
+fn schedule_op(ops: &mut Vec<PlacedOp>, next_col: &mut [usize], mut op: PlacedOp) -> Result<(), String> {
+    let (min_q, max_q) = op.span_range();
+    let col = next_col[min_q..=max_q].iter().copied().max().unwrap_or(0);
+    if col >= MAX_COLS {
+        return Err(format!(
+            "Circuit depth exceeds QC Bench's {MAX_COLS}-column QPU bench limit."
+        ));
+    }
+    op.col = col;
+    for slot in &mut next_col[min_q..=max_q] {
+        *slot = col + 1;
+    }
+    ops.push(op);
+    Ok(())
+}
+
+fn parse_cbit_ref(raw: &str) -> (String, Option<usize>) {
+    let t = raw.trim();
+    if let Some((cname, rest)) = t.split_once('[') {
+        if let Some(idx_s) = rest.strip_suffix(']') {
+            if let Ok(idx) = idx_s.trim().parse::<usize>() {
+                return (cname.trim().to_string(), Some(idx));
+            }
+        }
+    }
+    (t.to_string(), None)
+}
+
+/// Parses standard `OPENQASM 2.0` or `OPENQASM 3.0` source code into a playable `SandboxBlueprint`.
+pub fn import_qasm_to_blueprint(qasm_str: &str) -> Result<SandboxBlueprint, String> {
+    if qasm_str.trim().is_empty() {
+        return Err("Paste an OpenQASM 2.0 or 3.0 program first.".into());
+    }
+
+    let (title_opt, cleaned) = preprocess_qasm_lines(qasm_str);
+    let stmts = split_qasm_statements(&cleaned);
+
+    let mut qmap = QRegMap::new();
+    let mut init_overrides: BTreeMap<usize, InitState> = BTreeMap::new();
+    let mut bit_sources: BTreeMap<(String, usize), usize> = BTreeMap::new();
+    let mut ops: Vec<PlacedOp> = Vec::new();
+    let mut next_col = [0usize; MAX_QUBITS];
+
+    for raw_stmt in stmts {
+        let stmt = raw_stmt.trim();
+        if stmt.is_empty() {
+            continue;
+        }
+        let lower = stmt.to_ascii_lowercase();
+
+        // Header & includes
+        if lower.starts_with("openqasm") || lower.starts_with("include ") {
+            continue;
+        }
+
+        // Custom gate definitions are not supported directly
+        if lower.starts_with("gate ") || lower.starts_with("def ") {
+            return Err(
+                "Custom 'gate' / 'def' declarations are not supported yet — inline standard gates (h, x, cx, cp, ccx, etc.)."
+                    .into(),
+            );
+        }
+
+        // Classical register declarations (`bit[N] c;`, `bit c;`, `creg c[N];`)
+        if lower.starts_with("bit[") || lower.starts_with("bit ") || lower.starts_with("creg ") {
+            continue;
+        }
+
+        // OpenQASM 3.0 qubit declaration: `qubit[3] q;` or `qubit q0;`
+        if lower.starts_with("qubit") {
+            let rest = stmt["qubit".len()..].trim();
+            if let Some(after_br) = rest.strip_prefix('[') {
+                let (sz_s, name_s) = after_br
+                    .split_once(']')
+                    .ok_or_else(|| format!("Malformed qubit declaration '{stmt}'."))?;
+                let sz: usize = sz_s
+                    .trim()
+                    .parse()
+                    .map_err(|_| format!("Invalid qubit count in '{stmt}'."))?;
+                let name = name_s.trim();
+                if name.is_empty() {
+                    return Err(format!("Missing register name in '{stmt}'."));
+                }
+                qmap.declare(name, sz)?;
+                continue;
+            } else if !rest.is_empty() {
+                qmap.declare(rest, 1)?;
+                continue;
+            }
+        }
+
+        // OpenQASM 2.0 qreg declaration: `qreg q[3];`
+        if lower.starts_with("qreg ") {
+            let rest = stmt["qreg ".len()..].trim();
+            let (name, idx_part) = rest
+                .split_once('[')
+                .ok_or_else(|| format!("Malformed qreg declaration '{stmt}'."))?;
+            let sz_s = idx_part
+                .strip_suffix(']')
+                .ok_or_else(|| format!("Malformed qreg size in '{stmt}'."))?;
+            let sz: usize = sz_s
+                .trim()
+                .parse()
+                .map_err(|_| format!("Invalid qreg size in '{stmt}'."))?;
+            qmap.declare(name.trim(), sz)?;
+            continue;
+        }
+
+        // Pragma preserved from QC Bench `|psi>` probe comment
+        if let Some(q_arg) = stmt.strip_prefix("__init_psi ") {
+            let qs = qmap.resolve(q_arg.trim())?;
+            if let Some(&q0) = qs.first() {
+                init_overrides.insert(q0, InitState::ProbePsi);
+            }
+            continue;
+        }
+
+        // OpenQASM 3.0 assignment measurement: `c[0] = measure q[0]` or `c = measure q`
+        if lower.contains("= measure ") || lower.contains("=measure ") {
+            let (lhs, rhs) = stmt
+                .split_once('=')
+                .ok_or_else(|| format!("Malformed measure assignment '{stmt}'."))?;
+            let rhs_trim = rhs.trim();
+            let q_expr = rhs_trim
+                .strip_prefix("measure ")
+                .or_else(|| rhs_trim.strip_prefix("MEASURE "))
+                .ok_or_else(|| format!("Malformed measure statement '{stmt}'."))?
+                .trim();
+            let (c_name, c_idx_opt) = parse_cbit_ref(lhs);
+            let qs = qmap.resolve(q_expr)?;
+            if let Some(c_idx) = c_idx_opt {
+                let q0 = *qs
+                    .first()
+                    .ok_or_else(|| format!("Missing qubit in '{stmt}'."))?;
+                if next_col[q0] == 0 && ops.is_empty() {
+                    // Measuring immediately at col 0 is still valid
+                }
+                schedule_op(
+                    &mut ops,
+                    &mut next_col,
+                    PlacedOp::single(0, Placeable::Mcm, q0, false),
+                )?;
+                bit_sources.insert((c_name, c_idx), q0);
+            } else if qs.len() == 1 && !q_expr.contains('[') {
+                // Scalar `c = measure q0;` vs whole-register final readout `c = measure q;`
+                // Whole-register readout is handled automatically by QC Bench's right-hand detectors.
+                bit_sources.insert((c_name, 0), qs[0]);
+            }
+            continue;
+        }
+
+        // OpenQASM 2.0 / 3.0 `measure q[0] -> c[0]` or `measure q[0]`
+        if lower.starts_with("measure ") {
+            let rest = stmt["measure ".len()..].trim();
+            if let Some((q_part, c_part)) = rest.split_once("->") {
+                let q_trim = q_part.trim();
+                let qs = qmap.resolve(q_trim)?;
+                let (c_name, c_idx_opt) = parse_cbit_ref(c_part);
+                if let Some(c_idx) = c_idx_opt {
+                    let q0 = qs[0];
+                    schedule_op(
+                        &mut ops,
+                        &mut next_col,
+                        PlacedOp::single(0, Placeable::Mcm, q0, false),
+                    )?;
+                    bit_sources.insert((c_name, c_idx), q0);
+                } else {
+                    for (k, &qk) in qs.iter().enumerate() {
+                        bit_sources.insert((c_name.clone(), k), qk);
+                    }
+                }
+            }
+            continue;
+        }
+
+        // Reset statement (`reset q[0];`) — skip if at t=0, otherwise report friendly message
+        if lower.starts_with("reset ") {
+            let q_part = stmt["reset ".len()..].trim();
+            let qs = qmap.resolve(q_part)?;
+            if qs.iter().all(|&q| next_col[q] == 0) {
+                continue;
+            }
+            return Err("Mid-circuit 'reset' is not supported on this QPU bench (initial |0> reset is automatic).".into());
+        }
+
+        // Classical conditional feedforward: `if (c[0] == 1) { x q[2]; }` or `if (c == 1) z q[1]`
+        if lower.starts_with("if")
+            && (stmt[2..].starts_with(' ') || stmt[2..].starts_with('('))
+        {
+            let after_if = stmt[2..].trim();
+            let after_lparen = after_if
+                .strip_prefix('(')
+                .ok_or_else(|| format!("Expected '(' after 'if' in '{stmt}'."))?;
+            let (cond_str, body_raw) = after_lparen
+                .split_once(')')
+                .ok_or_else(|| format!("Missing ')' in conditional '{stmt}'."))?;
+
+            let cond_clean: String = cond_str.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+            let c_lhs = if let Some((l, r)) = cond_clean.split_once("==") {
+                if r != "1" && r != "true" {
+                    return Err(format!(
+                        "Only '== 1' classical feedforward conditions are supported (got '{cond_str}')."
+                    ));
+                }
+                l
+            } else {
+                cond_clean.as_str()
+            };
+            let (c_name, c_idx_opt) = parse_cbit_ref(c_lhs);
+            let c_idx = c_idx_opt.unwrap_or(0);
+            let src_q = bit_sources
+                .get(&(c_name.clone(), c_idx))
+                .copied()
+                .or(if c_idx < qmap.total { Some(c_idx) } else { None })
+                .ok_or_else(|| {
+                    format!(
+                        "Conditional '{stmt}' references classical bit '{c_lhs}' before measuring a qubit into it."
+                    )
+                })?;
+
+            // Ensure `src_q` actually has an `Mcm` gate placed upstream if it came from an unindexed measure
+            if !ops.iter().any(|o| o.kind == Placeable::Mcm && o.qubits[0] == src_q) {
+                schedule_op(
+                    &mut ops,
+                    &mut next_col,
+                    PlacedOp::single(0, Placeable::Mcm, src_q, false),
+                )?;
+            }
+
+            let mut body = body_raw.trim();
+            if let Some(inner) = body.strip_prefix('{').and_then(|b| b.strip_suffix('}')) {
+                body = inner.trim();
+            }
+            body = body.trim_end_matches(';').trim();
+            let (gname, gargs) = split_gate_head_and_args(body)?;
+            let feed_kind = match gname.to_ascii_lowercase().as_str() {
+                "x" => Placeable::CxFeed,
+                "z" => Placeable::CzFeed,
+                other => {
+                    return Err(format!(
+                        "Conditional feedforward supports 'x' or 'z' target gates (got '{other}')."
+                    ));
+                }
+            };
+            let tgt_qs = qmap.resolve(gargs.trim())?;
+            if tgt_qs.len() != 1 {
+                return Err(format!("Conditional '{stmt}' must target a single qubit."));
+            }
+            let tgt_q = tgt_qs[0];
+            if tgt_q == src_q {
+                return Err("Classical feedforward in QC Bench must target a different rail from the measured rail.".into());
+            }
+            schedule_op(
+                &mut ops,
+                &mut next_col,
+                PlacedOp::two(0, feed_kind, src_q, tgt_q, false),
+            )?;
+            continue;
+        }
+
+        // Barrier synchronization (`barrier;` or `barrier q[0], q[1];`)
+        if lower == "barrier" || lower.starts_with("barrier ") {
+            let rest = stmt["barrier".len()..].trim();
+            if rest.is_empty() {
+                let sync = next_col[..qmap.total.max(1)].iter().copied().max().unwrap_or(0);
+                for c in &mut next_col[..qmap.total] {
+                    *c = sync;
+                }
+            } else {
+                let mut touched = Vec::new();
+                for part in rest.split(',') {
+                    touched.extend(qmap.resolve(part)?);
+                }
+                let sync = touched.iter().map(|&q| next_col[q]).max().unwrap_or(0);
+                for q in touched {
+                    next_col[q] = sync;
+                }
+            }
+            continue;
+        }
+
+        // General gate call: `gname(params)? qarg0, qarg1, ...`
+        let (gate_head, args_str) = split_gate_head_and_args(stmt)?;
+        let (gate_name_raw, param_opt) = if let Some((gn, p_rest)) = gate_head.split_once('(') {
+            let p_inner = p_rest
+                .strip_suffix(')')
+                .ok_or_else(|| format!("Malformed parameter list in '{stmt}'."))?;
+            (gn.trim(), Some(p_inner.trim()))
+        } else {
+            (gate_head.trim(), None)
+        };
+        let gname = gate_name_raw.to_ascii_lowercase();
+
+        let arg_tokens: Vec<&str> = args_str
+            .split(',')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if arg_tokens.is_empty() {
+            return Err(format!("Gate '{gate_name_raw}' is missing qubit operands in '{stmt}'."));
+        }
+
+        // Determine 1Q, 2Q, or 3Q operation
+        match gname.as_str() {
+            "id" | "i" | "nop" => {
+                for tok in &arg_tokens {
+                    let _ = qmap.resolve(tok)?;
+                }
+            }
+            "h" | "x" | "y" | "z" | "s" | "sdg" | "t" | "tdg" | "sx" | "sxdg" | "echo"
+            | "drag" | "isol" | "rx" | "ry" | "rz" | "p" | "u1" | "phase" => {
+                if arg_tokens.len() != 1 {
+                    return Err(format!(
+                        "1-qubit gate '{gate_name_raw}' expects 1 operand, got {} in '{stmt}'.",
+                        arg_tokens.len()
+                    ));
+                }
+                let seq: Vec<Placeable> = match gname.as_str() {
+                    "h" => vec![Placeable::H],
+                    "x" => vec![Placeable::X],
+                    "y" => vec![Placeable::Y],
+                    "z" => vec![Placeable::Z],
+                    "s" => vec![Placeable::S],
+                    "sdg" => vec![Placeable::Sdg],
+                    "t" => vec![Placeable::T],
+                    "tdg" => vec![Placeable::Tdg],
+                    // Exact unitary identity (including global phase): SX = H * S * H, SXdg = H * Sdg * H
+                    "sx" => vec![Placeable::H, Placeable::S, Placeable::H],
+                    "sxdg" => vec![Placeable::H, Placeable::Sdg, Placeable::H],
+                    "echo" => vec![Placeable::Echo],
+                    "drag" => vec![Placeable::Drag],
+                    "isol" => vec![Placeable::Isol],
+                    "ry" => {
+                        let p = param_opt
+                            .ok_or_else(|| format!("Gate '{gate_name_raw}' requires an angle parameter."))?;
+                        let k = snap_quarter_pi(eval_qasm_angle(p)?, &gname)?;
+                        decompose_ry_steps(k)
+                    }
+                    "rz" | "p" | "u1" | "phase" => {
+                        let p = param_opt
+                            .ok_or_else(|| format!("Gate '{gate_name_raw}' requires an angle parameter."))?;
+                        let k = snap_quarter_pi(eval_qasm_angle(p)?, &gname)?;
+                        decompose_rz_steps(k)
+                    }
+                    "rx" => {
+                        let p = param_opt
+                            .ok_or_else(|| format!("Gate '{gate_name_raw}' requires an angle parameter."))?;
+                        let k = snap_quarter_pi(eval_qasm_angle(p)?, &gname)?;
+                        if k.abs() == 4 {
+                            vec![Placeable::X]
+                        } else if k == 0 {
+                            vec![]
+                        } else {
+                            let mut v = vec![Placeable::H];
+                            v.extend(decompose_rz_steps(k));
+                            v.push(Placeable::H);
+                            v
+                        }
+                    }
+                    _ => unreachable!(),
+                };
+                let targets = qmap.resolve(arg_tokens[0])?;
+                for q in targets {
+                    for &kind in &seq {
+                        schedule_op(&mut ops, &mut next_col, PlacedOp::single(0, kind, q, false))?;
+                    }
+                }
+            }
+            "cx" | "cnot" | "cz" | "swap" | "cs" | "csdg" | "ct" | "ctdg" | "cp" | "cu1"
+            | "cphase" => {
+                if arg_tokens.len() != 2 {
+                    return Err(format!(
+                        "2-qubit gate '{gate_name_raw}' expects 2 operands, got {} in '{stmt}'.",
+                        arg_tokens.len()
+                    ));
+                }
+                let q0s = qmap.resolve(arg_tokens[0])?;
+                let q1s = qmap.resolve(arg_tokens[1])?;
+                if q0s.len() != 1 || q1s.len() != 1 {
+                    return Err(format!("2-qubit gate '{stmt}' requires indexed qubits (e.g. q[0], q[1])."));
+                }
+                let (q0, q1) = (q0s[0], q1s[0]);
+                if q0 == q1 {
+                    return Err(format!("2-qubit gate '{stmt}' cannot target the same rail twice."));
+                }
+                let seq: Vec<Placeable> = match gname.as_str() {
+                    "cx" | "cnot" => vec![Placeable::Cnot],
+                    "cz" => vec![Placeable::Cz],
+                    "swap" => vec![Placeable::Swap],
+                    "cs" => vec![Placeable::Cp90],
+                    "csdg" => vec![Placeable::CpM90],
+                    "ct" => vec![Placeable::Cp45],
+                    "ctdg" => vec![Placeable::CpM45],
+                    "cp" | "cu1" | "cphase" => {
+                        let p = param_opt
+                            .ok_or_else(|| format!("Gate '{gate_name_raw}' requires an angle parameter."))?;
+                        let k = snap_quarter_pi(eval_qasm_angle(p)?, &gname)?;
+                        decompose_cp_steps(k)
+                    }
+                    _ => unreachable!(),
+                };
+                for kind in seq {
+                    schedule_op(&mut ops, &mut next_col, PlacedOp::two(0, kind, q0, q1, false))?;
+                }
+            }
+            "ccx" | "toffoli" | "cswap" | "fredkin" | "ccz" => {
+                if arg_tokens.len() != 3 {
+                    return Err(format!(
+                        "3-qubit gate '{gate_name_raw}' expects 3 operands, got {} in '{stmt}'.",
+                        arg_tokens.len()
+                    ));
+                }
+                let q0s = qmap.resolve(arg_tokens[0])?;
+                let q1s = qmap.resolve(arg_tokens[1])?;
+                let q2s = qmap.resolve(arg_tokens[2])?;
+                if q0s.len() != 1 || q1s.len() != 1 || q2s.len() != 1 {
+                    return Err(format!("3-qubit gate '{stmt}' requires indexed qubits."));
+                }
+                let (q0, q1, q2) = (q0s[0], q1s[0], q2s[0]);
+                if q0 == q1 || q0 == q2 || q1 == q2 {
+                    return Err(format!("3-qubit gate '{stmt}' requires 3 distinct rails."));
+                }
+                if gname == "ccz" {
+                    schedule_op(&mut ops, &mut next_col, PlacedOp::single(0, Placeable::H, q2, false))?;
+                    schedule_op(
+                        &mut ops,
+                        &mut next_col,
+                        PlacedOp::three(0, Placeable::Ccx, q0, q1, q2, false),
+                    )?;
+                    schedule_op(&mut ops, &mut next_col, PlacedOp::single(0, Placeable::H, q2, false))?;
+                } else {
+                    let kind = if gname == "ccx" || gname == "toffoli" {
+                        Placeable::Ccx
+                    } else {
+                        Placeable::Cswap
+                    };
+                    schedule_op(
+                        &mut ops,
+                        &mut next_col,
+                        PlacedOp::three(0, kind, q0, q1, q2, false),
+                    )?;
+                }
+            }
+            other => {
+                return Err(format!(
+                    "Unsupported OpenQASM gate '{other}' in '{stmt}'. Supported: h, x, y, z, s, sdg, t, tdg, sx, rx, ry, rz/p, cx, cz, cp, swap, ccx, cswap, measure, if."
+                ));
+            }
+        }
+    }
+
+    if qmap.total == 0 {
+        return Err("No qubits or quantum gates found in OpenQASM input.".into());
+    }
+
+    let max_used = ops.iter().map(|o| o.col + 1).max().unwrap_or(0);
+    let num_cols = (max_used + 2).clamp(6, MAX_COLS);
+    let mut init_states = vec![InitState::Zero; qmap.total];
+    for (q, st) in init_overrides {
+        if q < init_states.len() {
+            init_states[q] = st;
+        }
+    }
+    let couplers: Vec<(usize, usize)> = (0..qmap.total.saturating_sub(1)).map(|q| (q, q + 1)).collect();
+
+    Ok(SandboxBlueprint {
+        name: title_opt.unwrap_or_else(|| "Imported OpenQASM Circuit".to_string()),
+        num_qubits: qmap.total,
+        num_cols,
+        init_states,
+        restricted_topology: false,
+        couplers,
+        ops,
+        hazards: Vec::new(),
+        fixed_blocks: Vec::new(),
+        challenge_goal: None,
+        challenge_inventory: None,
+        challenge_target: None,
+        challenge_par: None,
+    })
+}
+
+fn split_gate_head_and_args(stmt: &str) -> Result<(&str, &str), String> {
+    let bytes = stmt.as_bytes();
+    let mut depth = 0i32;
+    for (i, &b) in bytes.iter().enumerate() {
+        match b {
+            b'(' => depth += 1,
+            b')' => {
+                depth = (depth - 1).max(0);
+                if depth == 0 {
+                    return Ok((stmt[..=i].trim(), stmt[i + 1..].trim()));
+                }
+            }
+            b' ' | b'\t' if depth == 0 => {
+                return Ok((stmt[..i].trim(), stmt[i + 1..].trim()));
+            }
+            _ => {}
+        }
+    }
+    Err(format!("Expected qubit arguments in OpenQASM statement '{stmt}'."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::ChipSim;
+
+    #[test]
+    fn openqasm3_roundtrip_preserves_quantum_states_across_templates() {
+        for tpl in ChipSim::starter_sandbox_templates() {
+            let mut orig_sim = ChipSim::new();
+            orig_sim.load_sandbox_blueprint(tpl.clone(), false).unwrap();
+            orig_sim.enter_sandbox();
+            let qasm = orig_sim.export_current_qasm();
+            assert!(looks_like_qasm(&qasm));
+
+            let imported_bp = import_qasm_to_blueprint(&qasm)
+                .unwrap_or_else(|e| panic!("Failed to import exported QASM for {}: {e}\n{qasm}", tpl.name));
+            assert_eq!(imported_bp.num_qubits, tpl.num_qubits);
+
+            let mut imp_sim = ChipSim::new();
+            imp_sim.load_sandbox_blueprint(imported_bp, false).unwrap();
+            imp_sim.enter_sandbox();
+
+            let orig_probs = orig_sim.preview_reg.basis_probabilities();
+            let imp_probs = imp_sim.preview_reg.basis_probabilities();
+            assert_eq!(orig_probs.len(), imp_probs.len());
+            for (k, (&pa, &pb)) in orig_probs.iter().zip(imp_probs.iter()).enumerate() {
+                assert!(
+                    (pa - pb).abs() < 1e-6,
+                    "Template '{}' basis |{k:b}> probability mismatch: {pa} vs {pb}",
+                    tpl.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn openqasm2_qiskit_syntax_broadcast_and_angles_import_cleanly() {
+        let qiskit_qasm = r#"
+            OPENQASM 2.0;
+            include "qelib1.inc";
+            qreg data[2];
+            qreg anc[1];
+            creg c[3];
+            // Broadcast H across data[0..2]
+            h data;
+            rz(pi/4) data[0];
+            sx anc[0];
+            sxdg anc[0];
+            barrier data, anc;
+            ccx data[0], data[1], anc[0];
+            cp(-pi/2) data[0], data[1];
+            measure data -> c;
+        "#;
+        let bp = import_qasm_to_blueprint(qiskit_qasm).expect("parse Qiskit OpenQASM 2.0");
+        assert_eq!(bp.num_qubits, 3);
+        assert!(bp.ops.iter().any(|o| o.kind == Placeable::Ccx && o.qubits == [0, 1, 2]));
+        assert!(bp.ops.iter().any(|o| o.kind == Placeable::CpM90 && o.qubits[0] == 0 && o.qubits[1] == 1));
+
+        // Verify unsupported gate gives helpful error
+        let bad = "OPENQASM 3.0;\nqubit[2] q;\nrzz(0.31) q[0], q[1];";
+        assert!(import_qasm_to_blueprint(bad).is_err());
+    }
 }

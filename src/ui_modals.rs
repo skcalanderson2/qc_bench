@@ -3,6 +3,7 @@
 use crate::glossary::{filter_glossary, GlossaryCategory, GlossaryState};
 use crate::levels::{hardware_doc, HARDWARE_DOCS};
 use crate::model::*;
+use crate::qasm::looks_like_qasm;
 use crate::quantum::phase_color_and_glyph;
 use crate::render_bench::draw_star_trio;
 use crate::sim::{ChipSim, SfxEvent};
@@ -351,12 +352,12 @@ pub fn draw_modal_overlay(
                         .show(ui, |ui| {
                         help_section(
                             ui,
-                            "PLACING 1-QUBIT, 2-QUBIT & 3-QUBIT GATES",
+                            "PLACING, DRAG-PAINTING & ERASING GATES",
                             &[
-                                "1-Qubit Gates (H, X, Y, Z, S, T, Ry, ECH, DRG, ISO, MCM): Left-Click any open (column, rail) cell.",
+                                "1-Qubit Gates (H, X, Y, Z, S, T, Ry, ECH, DRG, ISO, MCM): Left-Click or Click-and-Drag across cells to paint rapidly (1-step Undo per stroke)!",
                                 "2-Qubit Gates (CNOT, CZ, CS, CT, SWAP, c->X, c->Z): 1st Left-Click sets Control/Anchor rail; 2nd Left-Click on another rail completes the bridge in that same column!",
                                 "3-Qubit Gates (Toffoli CCX, Fredkin CSWAP): Click 3 distinct rails in sequence (ESC or R-Click cancels).",
-                                "Erase / Remove: Right-Click any user gate, or toggle ERASE TOOL [X] for 1-tap tablet/trackpad removal.",
+                                "Erase / Remove: Right-Click or Right-Drag across cells, or toggle ERASE TOOL [X] to drag-erase on touch/trackpad.",
                                 "Inspect Matrix & QPU Physics: Click '?' on any sidebar card or Shift+Click any chip tile.",
                             ],
                         );
@@ -373,12 +374,12 @@ pub fn draw_modal_overlay(
                         );
                         help_section(
                             ui,
-                            "INSPECTORS, GLOSSARY, SANDBOX & SHORTCUTS",
+                            "OPENQASM 3.0 IMPORTER, CHALLENGE BUILDER & SHORTCUTS",
                             &[
-                                "[K] — Open Live Statevector, 1,024-Shot Sampler & OpenQASM 3.0 Code Exporter.",
+                                "[K] — Live Statevector, 1,024-Shot Sampler & OpenQASM 2.0/3.0 Exporter + Importer (paste Qiskit/OpenQASM code directly onto the bench!).",
+                                "[S] — Toggle Free-Build Sandbox Lab (custom qubits/columns, #bp= share links, and Educator #challenge= Builder with student verification codes).",
                                 "[T] — Open Searchable Quantum Computing Terminology & QPU Glossary.",
-                                "[S] — Toggle Free-Build Sandbox Lab (custom qubits/columns, #bp= & #challenge= share links).",
-                                "[G] — Open 25-Lab Quantum Lab Report & Printable Completion Certificate.",
+                                "[G] — Open 29-Lab Quantum Lab Report & Printable Completion Certificate.",
                                 "[H] / [I] / [V] — Open Level Briefing / Progressive Hints / Lab Video Guide.",
                                 "[Cmd/Ctrl+Z] / [Cmd/Ctrl+Shift+Z] — 64-step Undo / Redo.",
                             ],
@@ -717,41 +718,81 @@ pub fn draw_modal_overlay(
                         });
 
                     ui.add_space(8.0);
-                    let qasm = sim.export_current_qasm();
-                    ui.horizontal(|ui| {
+                    if !sim.qasm_editor_dirty {
+                        sim.qasm_import_buf = sim.export_current_qasm();
+                    }
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new("OPENQASM 3.0 PROGRAM (IBM Quantum / Qiskit Ready)")
+                            RichText::new("OPENQASM 2.0 / 3.0 (EDIT OR PASTE QISKIT CODE TO IMPORT)")
                                 .strong()
                                 .size(11.0)
                                 .color(ACCENT_AMBER),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui
-                                .add(action_btn("COPY OPENQASM 3.0", ACCENT_AMBER, true, 155.0))
+                                .add(action_btn("COPY OPENQASM 3.0", ACCENT_AMBER, true, 148.0))
                                 .clicked()
                             {
-                                ctx.copy_text(qasm.clone());
+                                let cur = sim.qasm_import_buf.clone();
+                                ctx.copy_text(cur);
+                                sim.qasm_import_msg =
+                                    Some(("Copied OpenQASM code to clipboard!".into(), ACCENT_GREEN));
                                 sim.status_msg = "Copied OpenQASM 3.0 circuit to clipboard!".into();
                                 sim.status_color = ACCENT_GREEN;
+                                sim.pending_sfx.push(SfxEvent::Select);
+                            }
+                            if ui
+                                .add(action_btn("IMPORT TO SANDBOX", ACCENT_GREEN, true, 152.0))
+                                .on_hover_text("Parse OpenQASM 2.0 / 3.0 code below and load onto the Sandbox QPU bench!")
+                                .clicked()
+                            {
+                                let code = sim.qasm_import_buf.clone();
+                                match sim.import_openqasm_into_sandbox(&code) {
+                                    Ok(()) => {
+                                        sim.qasm_import_msg = None;
+                                        close_modal = true;
+                                    }
+                                    Err(err) => {
+                                        sim.qasm_import_msg = Some((err, ACCENT_RED));
+                                        sim.pending_sfx.push(SfxEvent::Fail);
+                                    }
+                                }
+                            }
+                            if sim.qasm_editor_dirty
+                                && ui
+                                    .add(action_btn("RESET", TEXT_MUTED, false, 68.0))
+                                    .on_hover_text("Restore live OpenQASM from current QPU bench")
+                                    .clicked()
+                            {
+                                sim.qasm_editor_dirty = false;
+                                sim.qasm_import_msg = None;
+                                sim.qasm_import_buf = sim.export_current_qasm();
                                 sim.pending_sfx.push(SfxEvent::Select);
                             }
                         });
                     });
                     ui.add_space(4.0);
-                    let mut qasm_view = qasm;
                     egui::ScrollArea::vertical()
                         .id_salt("qasm_scroll")
                         .max_height(175.0)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
-                            ui.add(
-                                egui::TextEdit::multiline(&mut qasm_view)
+                            let resp = ui.add(
+                                egui::TextEdit::multiline(&mut sim.qasm_import_buf)
                                     .code_editor()
                                     .desired_rows(7)
-                                    .desired_width(f32::INFINITY)
-                                    .interactive(false),
+                                    .desired_width(f32::INFINITY),
                             );
+                            if resp.changed() {
+                                sim.qasm_editor_dirty = true;
+                                sim.qasm_import_msg = None;
+                            }
                         });
+
+                    if let Some((msg, col)) = &sim.qasm_import_msg {
+                        ui.add_space(3.0);
+                        ui.label(RichText::new(msg).size(11.5).color(*col));
+                    }
 
                     ui.add_space(8.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -762,9 +803,10 @@ pub fn draw_modal_overlay(
                 });
         }
 
-        // 6. Sandbox Starter Labs, #bp= Share URL & #challenge= Educator Assignment Builder
+        // 6. Sandbox Starter Labs, #bp= / OpenQASM Import & Dedicated Educator Challenge Builder
         Overlay::SandboxShare => {
-            let w = 740.0_f32.min(screen.width() - 32.0);
+            let w = 780.0_f32.min(screen.width() - 32.0);
+            let sb_scroll_h = (screen.height() - 220.0).clamp(280.0, 520.0);
             egui::Window::new("SANDBOX SHARE")
                 .order(Order::Foreground)
                 .collapsible(false)
@@ -775,11 +817,15 @@ pub fn draw_modal_overlay(
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(modal_frame(ACCENT_PURPLE))
                 .show(ctx, |ui| {
+                    let mut style = (*ui.ctx().style()).clone();
+                    style.spacing.scroll = egui::style::ScrollStyle::solid();
+                    ui.set_style(style);
+
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new("SANDBOX LABS, SHAREABLE #bp= LINKS & EDUCATOR CHALLENGES")
+                            RichText::new("SANDBOX LABS, #bp= / QASM IMPORT & EDUCATOR CHALLENGE BUILDER")
                                 .strong()
-                                .size(16.0)
+                                .size(15.5)
                                 .color(ACCENT_PURPLE),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -788,146 +834,793 @@ pub fn draw_modal_overlay(
                             }
                         });
                     });
-                    ui.add_space(8.0);
+                    ui.add_space(6.0);
 
-                    ui.label(RichText::new("STARTER QUANTUM LABS").strong().size(10.5).color(ACCENT_CYAN));
-                    ui.horizontal_wrapped(|ui| {
-                        for tpl in ChipSim::starter_sandbox_templates() {
-                            let b = egui::Button::new(
-                                RichText::new(&tpl.name).strong().size(11.0).color(TEXT_WHITE),
-                            )
-                            .fill(PANEL_BG)
-                            .stroke(Stroke::new(1.0_f32, ACCENT_CYAN))
-                            .corner_radius(CornerRadius::same(5));
-                            if ui.add(b).clicked() {
-                                let _ = sim.load_sandbox_blueprint(tpl, false);
-                                sim.enter_sandbox();
-                                sim.refresh_sandbox_json();
-                                sim.pending_sfx.push(SfxEvent::Place);
-                            }
-                        }
-                    });
-
-                    ui.add_space(8.0);
+                    // Top Mode Switcher: SHARE & IMPORT vs EDUCATOR CHALLENGE BUILDER
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("LAB NAME:").strong().size(11.0).color(TEXT_MUTED));
-                        if ui
-                            .add(egui::TextEdit::singleline(&mut sim.sandbox_bp.name).desired_width(240.0))
-                            .changed()
-                        {
-                            sim.refresh_sandbox_json();
-                        }
-
-                        if ui
-                            .add(action_btn("COPY #bp= SHARE URL", ACCENT_PURPLE, true, 165.0))
-                            .clicked()
-                        {
-                            sim.write_board_to_sandbox_bp();
-                            if let Ok(frag) = sim.sandbox_bp.to_share_fragment(false) {
-                                let url = format!("{PLAY_PAGE_URL}{frag}");
-                                ctx.copy_text(url);
-                                sim.sandbox_json_msg =
-                                    Some(("Copied playable #bp= Sandbox URL to clipboard!".into(), ACCENT_GREEN));
+                        let half = (ui.available_width() - 8.0) * 0.5;
+                        for (tab, title, col) in [
+                            (
+                                SandboxShareTab::ShareImport,
+                                "STARTER LABS, #bp= & OPENQASM IMPORT",
+                                ACCENT_PURPLE,
+                            ),
+                            (
+                                SandboxShareTab::ChallengeBuilder,
+                                "EDUCATOR #challenge= ASSIGNMENT BUILDER",
+                                ACCENT_AMBER,
+                            ),
+                        ] {
+                            let sel = sim.share_tab == tab;
+                            let b = egui::Button::new(
+                                RichText::new(title)
+                                    .strong()
+                                    .size(11.0)
+                                    .color(if sel { BG_DARK } else { col }),
+                            )
+                            .fill(if sel { col } else { PANEL_BG })
+                            .stroke(Stroke::new(1.2_f32, col))
+                            .corner_radius(CornerRadius::same(6))
+                            .min_size(Vec2::new(half, 28.0));
+                            if ui.add(b).clicked() {
+                                sim.share_tab = tab;
+                                if tab == SandboxShareTab::ChallengeBuilder {
+                                    if sim.builder_inventory.is_empty() {
+                                        sim.sync_builder_from_sandbox();
+                                    }
+                                } else {
+                                    sim.refresh_sandbox_json();
+                                }
                                 sim.pending_sfx.push(SfxEvent::Select);
                             }
                         }
-
-                        if ui
-                            .add(action_btn("EXPORT #challenge= LINK", ACCENT_AMBER, false, 175.0))
-                            .on_hover_text(
-                                "Packages your current circuit's statevector as the target goal & inventory for students!",
-                            )
-                            .clicked()
-                        {
-                            sim.write_board_to_sandbox_bp();
-                            let mut chal = sim.sandbox_bp.clone();
-                            let mut inv = std::collections::BTreeMap::new();
-                            for op in &chal.ops {
-                                *inv.entry(op.kind).or_insert(0) += 1;
-                            }
-                            let par = chal.ops.len().max(1);
-                            let amps = sim.preview_reg.representative_amplitudes();
-                            let terms: Vec<(usize, f64, f64)> = amps
-                                .iter()
-                                .enumerate()
-                                .filter(|(_, c)| c.abs() > 1e-4)
-                                .map(|(i, c)| (i, c.re, c.im))
-                                .collect();
-                            chal.ops.clear();
-                            chal.challenge_inventory = Some(inv);
-                            chal.challenge_par = Some(par);
-                            chal.challenge_goal = Some(format!(
-                                "Synthesize target state {} (Par: {} gates).",
-                                sim.preview_reg.format_ket_string(4),
-                                par
-                            ));
-                            chal.challenge_target = Some(TargetSpec::FullState {
-                                label: format!("CHALLENGE ({par} PAR)"),
-                                terms,
-                                min_fidelity: 0.98,
-                            });
-                            if let Ok(frag) = chal.to_share_fragment(true) {
-                                let url = format!("{PLAY_PAGE_URL}{frag}");
-                                ctx.copy_text(url);
-                                sim.sandbox_json_msg = Some((
-                                    "Copied playable #challenge= student assignment link!".into(),
-                                    ACCENT_AMBER,
-                                ));
-                                sim.pending_sfx.push(SfxEvent::Success);
-                            }
-                        }
                     });
-
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new("BLUEPRINT JSON / PASTE #bp= OR #challenge= URL:")
-                            .strong()
-                            .size(10.5)
-                            .color(TEXT_MUTED),
-                    );
-                    egui::ScrollArea::vertical()
-                        .id_salt("sb_json_scroll")
-                        .max_height(210.0)
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| {
-                            ui.add(
-                                egui::TextEdit::multiline(&mut sim.sandbox_json_buf)
-                                    .code_editor()
-                                    .desired_rows(8)
-                                    .desired_width(f32::INFINITY),
-                            );
-                        });
-
-                    if let Some((msg, col)) = &sim.sandbox_json_msg {
-                        ui.label(RichText::new(msg).size(11.5).color(*col));
-                    }
-
                     ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add(action_btn("LOAD FROM TEXT / URL", ACCENT_GREEN, true, 165.0))
-                            .clicked()
-                        {
-                            let raw = sim.sandbox_json_buf.clone();
-                            match SandboxBlueprint::from_share_str(&raw) {
-                                Ok((bp, is_chal)) => {
-                                    if sim.load_sandbox_blueprint(bp, is_chal).is_ok() {
-                                        if !is_chal {
-                                            sim.enter_sandbox();
+
+                    match sim.share_tab {
+                        SandboxShareTab::ShareImport => {
+                            ui.label(
+                                RichText::new("STARTER QUANTUM LABS")
+                                    .strong()
+                                    .size(10.5)
+                                    .color(ACCENT_CYAN),
+                            );
+                            ui.horizontal_wrapped(|ui| {
+                                for tpl in ChipSim::starter_sandbox_templates() {
+                                    let b = egui::Button::new(
+                                        RichText::new(&tpl.name).strong().size(11.0).color(TEXT_WHITE),
+                                    )
+                                    .fill(PANEL_BG)
+                                    .stroke(Stroke::new(1.0_f32, ACCENT_CYAN))
+                                    .corner_radius(CornerRadius::same(5));
+                                    if ui.add(b).clicked() {
+                                        let _ = sim.load_sandbox_blueprint(tpl, false);
+                                        sim.enter_sandbox();
+                                        sim.refresh_sandbox_json();
+                                        sim.pending_sfx.push(SfxEvent::Place);
+                                    }
+                                }
+                            });
+
+                            ui.add_space(8.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(RichText::new("LAB NAME:").strong().size(11.0).color(TEXT_MUTED));
+                                if ui
+                                    .add(
+                                        egui::TextEdit::singleline(&mut sim.sandbox_bp.name)
+                                            .desired_width(230.0),
+                                    )
+                                    .changed()
+                                {
+                                    sim.refresh_sandbox_json();
+                                }
+
+                                if ui
+                                    .add(action_btn("COPY #bp= SHARE URL", ACCENT_PURPLE, true, 165.0))
+                                    .clicked()
+                                {
+                                    sim.write_board_to_sandbox_bp();
+                                    if let Ok(frag) = sim.sandbox_bp.to_share_fragment(false) {
+                                        let url = format!("{PLAY_PAGE_URL}{frag}");
+                                        ctx.copy_text(url);
+                                        sim.sandbox_json_msg = Some((
+                                            "Copied playable #bp= Sandbox URL to clipboard!".into(),
+                                            ACCENT_GREEN,
+                                        ));
+                                        sim.pending_sfx.push(SfxEvent::Select);
+                                    }
+                                }
+
+                                if ui
+                                    .add(action_btn("CHALLENGE BUILDER ->", ACCENT_AMBER, false, 168.0))
+                                    .on_hover_text(
+                                        "Open Educator Challenge Builder to customize goal prompt, gate budgets & student verification codes!",
+                                    )
+                                    .clicked()
+                                {
+                                    sim.sync_builder_from_sandbox();
+                                    sim.share_tab = SandboxShareTab::ChallengeBuilder;
+                                    sim.pending_sfx.push(SfxEvent::Select);
+                                }
+                            });
+
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(
+                                    "PASTE #bp= URL, #challenge= URL, BLUEPRINT JSON, OR OPENQASM 2.0 / 3.0 CODE:",
+                                )
+                                .strong()
+                                .size(10.5)
+                                .color(TEXT_MUTED),
+                            );
+                            egui::ScrollArea::vertical()
+                                .id_salt("sb_json_scroll")
+                                .max_height(210.0)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
+                                    ui.add(
+                                        egui::TextEdit::multiline(&mut sim.sandbox_json_buf)
+                                            .code_editor()
+                                            .desired_rows(8)
+                                            .desired_width(f32::INFINITY),
+                                    );
+                                });
+
+                            if let Some((msg, col)) = &sim.sandbox_json_msg {
+                                ui.label(RichText::new(msg).size(11.5).color(*col));
+                            }
+
+                            ui.add_space(8.0);
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add(action_btn("LOAD URL / JSON / QASM", ACCENT_GREEN, true, 182.0))
+                                    .clicked()
+                                {
+                                    let raw = sim.sandbox_json_buf.clone();
+                                    if looks_like_qasm(&raw) {
+                                        match sim.import_openqasm_into_sandbox(&raw) {
+                                            Ok(()) => {
+                                                close_modal = true;
+                                            }
+                                            Err(e) => {
+                                                sim.sandbox_json_msg = Some((e, ACCENT_RED));
+                                                sim.pending_sfx.push(SfxEvent::Fail);
+                                            }
                                         }
+                                    } else {
+                                        match SandboxBlueprint::from_share_str(&raw) {
+                                            Ok((bp, is_chal)) => {
+                                                if sim.load_sandbox_blueprint(bp, is_chal).is_ok() {
+                                                    if !is_chal {
+                                                        sim.enter_sandbox();
+                                                    }
+                                                    close_modal = true;
+                                                    sim.pending_sfx.push(SfxEvent::Place);
+                                                }
+                                            }
+                                            Err(e) => {
+                                                sim.sandbox_json_msg = Some((e, ACCENT_RED));
+                                                sim.pending_sfx.push(SfxEvent::Fail);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui
+                                        .add(action_btn("CLOSE [ESC]", ACCENT_PURPLE, false, 120.0))
+                                        .clicked()
+                                    {
+                                        close_modal = true;
+                                    }
+                                });
+                            });
+                        }
+
+                        SandboxShareTab::ChallengeBuilder => {
+                            let preview_chal = sim.build_challenge_blueprint();
+                            let chal_id = ChipSim::challenge_fingerprint(&preview_chal);
+                            let fixed_count = sim.ops.iter().filter(|o| o.fixed).count();
+                            let unlocked_count = sim.ops.iter().filter(|o| !o.fixed).count();
+                            let haz_count = sim.hazards.len();
+
+                            egui::ScrollArea::vertical()
+                                .id_salt("educator_builder_scroll")
+                                .max_height(sb_scroll_h)
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| {
+                                    // Section 1: Title, Assignment ID & Student Goal Prompt
+                                    egui::Frame::NONE
+                                        .fill(Color32::from_rgb(18, 24, 38))
+                                        .stroke(Stroke::new(1.0_f32, ACCENT_AMBER))
+                                        .corner_radius(CornerRadius::same(7))
+                                        .inner_margin(egui::Margin::symmetric(12, 9))
+                                        .show(ui, |ui| {
+                                            ui.set_width(ui.available_width());
+                                            ui.horizontal(|ui| {
+                                                ui.label(
+                                                    RichText::new("1. ASSIGNMENT TITLE & GOAL PROMPT")
+                                                        .strong()
+                                                        .size(11.0)
+                                                        .color(ACCENT_AMBER),
+                                                );
+                                                ui.with_layout(
+                                                    egui::Layout::right_to_left(egui::Align::Center),
+                                                    |ui| {
+                                                        ui.label(
+                                                            RichText::new(format!("ASSIGNMENT ID: {chal_id}"))
+                                                                .monospace()
+                                                                .strong()
+                                                                .size(11.5)
+                                                                .color(ACCENT_CYAN),
+                                                        );
+                                                    },
+                                                );
+                                            });
+                                            ui.add_space(4.0);
+                                            ui.horizontal(|ui| {
+                                                ui.label(
+                                                    RichText::new("TITLE:")
+                                                        .strong()
+                                                        .size(10.5)
+                                                        .color(TEXT_MUTED),
+                                                );
+                                                ui.add(
+                                                    egui::TextEdit::singleline(&mut sim.sandbox_bp.name)
+                                                        .desired_width(280.0),
+                                                );
+                                                if ui.small_button("AUTO-FILL PROMPT").clicked() {
+                                                    sim.autofill_builder_goal();
+                                                    sim.pending_sfx.push(SfxEvent::Select);
+                                                }
+                                            });
+                                            ui.add_space(4.0);
+                                            ui.add(
+                                                egui::TextEdit::multiline(&mut sim.builder_goal)
+                                                    .hint_text(
+                                                        "Write plain-English instructions for your students (e.g. 'Entangle q[0] and q[1] into |Phi+> while shielding T2* drift')...",
+                                                    )
+                                                    .desired_rows(2)
+                                                    .desired_width(f32::INFINITY),
+                                            );
+                                        });
+                                    ui.add_space(7.0);
+
+                                    // Section 2: Verification Target Mode
+                                    egui::Frame::NONE
+                                        .fill(Color32::from_rgb(16, 24, 36))
+                                        .stroke(Stroke::new(1.0_f32, ACCENT_CYAN))
+                                        .corner_radius(CornerRadius::same(7))
+                                        .inner_margin(egui::Margin::symmetric(12, 9))
+                                        .show(ui, |ui| {
+                                            ui.set_width(ui.available_width());
+                                            ui.label(
+                                                RichText::new(
+                                                    "2. GRADING CONDITION (CAPTURED FROM YOUR SANDBOX SOLUTION)",
+                                                )
+                                                .strong()
+                                                .size(11.0)
+                                                .color(ACCENT_CYAN),
+                                            );
+                                            ui.add_space(4.0);
+                                            ui.horizontal_wrapped(|ui| {
+                                                for (kind, lbl) in [
+                                                    (ChallengeTargetKind::FullState, "FULL STATE |psi>"),
+                                                    (ChallengeTargetKind::SingleQubit, "SINGLE RAIL q[k]"),
+                                                    (ChallengeTargetKind::BasisProb, "MEASUREMENT ODDS"),
+                                                    (
+                                                        ChallengeTargetKind::ChannelTransfer,
+                                                        "|psi> STATE TRANSFER",
+                                                    ),
+                                                ] {
+                                                    let sel = sim.builder_target_kind == kind;
+                                                    let b = egui::Button::new(
+                                                        RichText::new(lbl)
+                                                            .strong()
+                                                            .size(10.5)
+                                                            .color(if sel { BG_DARK } else { ACCENT_CYAN }),
+                                                    )
+                                                    .fill(if sel { ACCENT_CYAN } else { PANEL_BG })
+                                                    .stroke(Stroke::new(1.0_f32, ACCENT_CYAN))
+                                                    .corner_radius(CornerRadius::same(5));
+                                                    if ui.add(b).clicked() {
+                                                        sim.builder_target_kind = kind;
+                                                        sim.autofill_builder_goal();
+                                                        sim.pending_sfx.push(SfxEvent::Select);
+                                                    }
+                                                }
+                                            });
+
+                                            if matches!(
+                                                sim.builder_target_kind,
+                                                ChallengeTargetKind::SingleQubit
+                                                    | ChallengeTargetKind::ChannelTransfer
+                                            ) {
+                                                ui.add_space(4.0);
+                                                ui.horizontal_wrapped(|ui| {
+                                                    if sim.builder_target_kind
+                                                        == ChallengeTargetKind::ChannelTransfer
+                                                    {
+                                                        ui.label(
+                                                            RichText::new("SOURCE |psi> RAIL:")
+                                                                .size(10.5)
+                                                                .color(TEXT_MUTED),
+                                                        );
+                                                        for q in 0..sim.num_qubits {
+                                                            let sel = sim.builder_src_qubit == q;
+                                                            if ui
+                                                                .selectable_label(sel, format!("q[{q}]"))
+                                                                .clicked()
+                                                            {
+                                                                sim.builder_src_qubit = q;
+                                                                sim.autofill_builder_goal();
+                                                            }
+                                                        }
+                                                        ui.separator();
+                                                    }
+                                                    ui.label(
+                                                        RichText::new("TARGET RAIL:")
+                                                            .size(10.5)
+                                                            .color(TEXT_MUTED),
+                                                    );
+                                                    for q in 0..sim.num_qubits {
+                                                        let sel = sim.builder_target_qubit == q;
+                                                        if ui
+                                                            .selectable_label(sel, format!("q[{q}]"))
+                                                            .clicked()
+                                                        {
+                                                            sim.builder_target_qubit = q;
+                                                            sim.autofill_builder_goal();
+                                                        }
+                                                    }
+                                                });
+                                            }
+                                            ui.add_space(3.0);
+                                            ui.label(
+                                                RichText::new(format!(
+                                                    "Locked on Student Chip: {fixed_count} [FIXED] gate(s), {haz_count} hazard(s), {}  |  Tip: Use 'Lock/Unlock Gate' in QPU CRYO tab to pre-wire starter gates!",
+                                                    if sim.restricted_topology {
+                                                        "Restricted Couplers"
+                                                    } else {
+                                                        "All-to-All"
+                                                    }
+                                                ))
+                                                .size(11.0)
+                                                .color(TEXT_MUTED),
+                                            );
+                                        });
+                                    ui.add_space(7.0);
+
+                                    // Section 3: Per-Gate Student Inventory Budgets & 3-Star Par
+                                    egui::Frame::NONE
+                                        .fill(Color32::from_rgb(18, 22, 36))
+                                        .stroke(Stroke::new(1.0_f32, ACCENT_PURPLE))
+                                        .corner_radius(CornerRadius::same(7))
+                                        .inner_margin(egui::Margin::symmetric(12, 9))
+                                        .show(ui, |ui| {
+                                            ui.set_width(ui.available_width());
+                                            ui.horizontal_wrapped(|ui| {
+                                                ui.label(
+                                                    RichText::new("3. STUDENT GATE INVENTORY & 3-STAR PAR")
+                                                        .strong()
+                                                        .size(11.0)
+                                                        .color(ACCENT_PURPLE),
+                                                );
+                                                if ui
+                                                    .small_button(format!(
+                                                        "SYNC FROM SOLUTION ({unlocked_count} gates)"
+                                                    ))
+                                                    .clicked()
+                                                {
+                                                    sim.sync_builder_from_sandbox();
+                                                    sim.pending_sfx.push(SfxEvent::Select);
+                                                }
+                                                ui.separator();
+                                                ui.label(
+                                                    RichText::new("3-STAR PAR:")
+                                                        .strong()
+                                                        .size(10.5)
+                                                        .color(ACCENT_AMBER),
+                                                );
+                                                if ui.small_button("-").clicked() && sim.builder_par > 1 {
+                                                    sim.builder_par -= 1;
+                                                }
+                                                ui.label(
+                                                    RichText::new(format!("{}", sim.builder_par))
+                                                        .monospace()
+                                                        .strong()
+                                                        .size(12.0)
+                                                        .color(ACCENT_AMBER),
+                                                );
+                                                if ui.small_button("+").clicked() && sim.builder_par < 64 {
+                                                    sim.builder_par += 1;
+                                                }
+                                            });
+                                            ui.add_space(5.0);
+
+                                            let active_keys: Vec<Placeable> = sim
+                                                .builder_inventory
+                                                .iter()
+                                                .filter(|&(_, &c)| c > 0)
+                                                .map(|(&k, _)| k)
+                                                .collect();
+                                            if active_keys.is_empty() {
+                                                ui.label(
+                                                    RichText::new(
+                                                        "Inventory is empty — click 'SYNC FROM SOLUTION' or tap gates below to grant student inventory!",
+                                                    )
+                                                    .size(11.5)
+                                                    .color(ACCENT_RED),
+                                                );
+                                            } else {
+                                                ui.horizontal_wrapped(|ui| {
+                                                    for g in active_keys {
+                                                        let cnt = sim
+                                                            .builder_inventory
+                                                            .get(&g)
+                                                            .copied()
+                                                            .unwrap_or(0);
+                                                        egui::Frame::NONE
+                                                            .fill(PANEL_BG)
+                                                            .stroke(Stroke::new(1.0_f32, g.color()))
+                                                            .corner_radius(CornerRadius::same(5))
+                                                            .inner_margin(egui::Margin::symmetric(6, 3))
+                                                            .show(ui, |ui| {
+                                                                ui.horizontal(|ui| {
+                                                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                                                    ui.label(
+                                                                        RichText::new(format!(
+                                                                            "{} x{cnt}",
+                                                                            g.badge()
+                                                                        ))
+                                                                        .monospace()
+                                                                        .strong()
+                                                                        .size(11.0)
+                                                                        .color(g.color()),
+                                                                    );
+                                                                    if ui.small_button("-").clicked() {
+                                                                        if cnt <= 1 {
+                                                                            sim.builder_inventory.remove(&g);
+                                                                        } else {
+                                                                            sim.builder_inventory
+                                                                                .insert(g, cnt - 1);
+                                                                        }
+                                                                    }
+                                                                    if ui.small_button("+").clicked() {
+                                                                        sim.builder_inventory
+                                                                            .insert(g, (cnt + 1).min(32));
+                                                                    }
+                                                                });
+                                                            });
+                                                    }
+                                                });
+                                            }
+
+                                            ui.add_space(4.0);
+                                            ui.horizontal_wrapped(|ui| {
+                                                ui.spacing_mut().item_spacing = Vec2::new(3.5, 3.0);
+                                                ui.label(
+                                                    RichText::new("ADD GATE:")
+                                                        .strong()
+                                                        .size(10.0)
+                                                        .color(TEXT_MUTED),
+                                                );
+                                                for g in Placeable::ALL {
+                                                    let b = egui::Button::new(
+                                                        RichText::new(format!("+{}", g.badge()))
+                                                            .monospace()
+                                                            .size(9.5)
+                                                            .color(g.color()),
+                                                    )
+                                                    .fill(Color32::from_rgb(16, 22, 34))
+                                                    .stroke(Stroke::new(1.0_f32, GRID_LINE))
+                                                    .corner_radius(CornerRadius::same(4));
+                                                    if ui.add(b).on_hover_text(g.name()).clicked() {
+                                                        let e = sim.builder_inventory.entry(g).or_insert(0);
+                                                        *e = (*e + 1).min(32);
+                                                        sim.pending_sfx.push(SfxEvent::Select);
+                                                    }
+                                                }
+                                            });
+                                        });
+                                    ui.add_space(7.0);
+
+                                    // Section 4: Verify Student Completion Receipt
+                                    egui::Frame::NONE
+                                        .fill(Color32::from_rgb(14, 26, 28))
+                                        .stroke(Stroke::new(1.0_f32, ACCENT_GREEN))
+                                        .corner_radius(CornerRadius::same(7))
+                                        .inner_margin(egui::Margin::symmetric(12, 8))
+                                        .show(ui, |ui| {
+                                            ui.set_width(ui.available_width());
+                                            ui.label(
+                                                RichText::new(format!(
+                                                    "4. VERIFY STUDENT COMPLETION RECEIPT (FOR ASSIGNMENT ID {chal_id})"
+                                                ))
+                                                .strong()
+                                                .size(11.0)
+                                                .color(ACCENT_GREEN),
+                                            );
+                                            ui.add_space(3.0);
+                                            ui.horizontal(|ui| {
+                                                let vw = (ui.available_width() - 96.0).max(160.0);
+                                                ui.add(
+                                                    egui::TextEdit::singleline(&mut sim.verify_student_input)
+                                                        .hint_text(
+                                                            "Paste student receipt or 'Ada Lovelace | QCC-XXXX-3S-XXXXXX'...",
+                                                        )
+                                                        .desired_width(vw),
+                                                );
+                                                if ui
+                                                    .add(action_btn("VERIFY", ACCENT_GREEN, false, 84.0))
+                                                    .clicked()
+                                                {
+                                                    sim.verify_student_challenge_receipt(&preview_chal);
+                                                }
+                                            });
+                                            if let Some((vmsg, vcol)) = &sim.verify_student_result {
+                                                ui.add_space(3.0);
+                                                ui.label(RichText::new(vmsg).strong().size(11.5).color(*vcol));
+                                            }
+                                        });
+                                });
+
+                            if let Some((msg, col)) = &sim.sandbox_json_msg {
+                                ui.add_space(4.0);
+                                ui.label(RichText::new(msg).size(11.5).color(*col));
+                            }
+
+                            ui.add_space(8.0);
+                            ui.horizontal_wrapped(|ui| {
+                                if ui
+                                    .add(action_btn(
+                                        "COPY #challenge= STUDENT LINK",
+                                        ACCENT_AMBER,
+                                        true,
+                                        218.0,
+                                    ))
+                                    .clicked()
+                                {
+                                    let chal = sim.build_challenge_blueprint();
+                                    if chal.challenge_inventory.as_ref().is_none_or(|m| m.is_empty()) {
+                                        sim.sandbox_json_msg = Some((
+                                            "Add at least 1 gate to the Student Gate Inventory before exporting!"
+                                                .into(),
+                                            ACCENT_RED,
+                                        ));
+                                        sim.pending_sfx.push(SfxEvent::Fail);
+                                    } else if let Ok(frag) = chal.to_share_fragment(true) {
+                                        let url = format!("{PLAY_PAGE_URL}{frag}");
+                                        ctx.copy_text(url.clone());
+                                        sim.sandbox_json_buf = url;
+                                        sim.sandbox_json_msg = Some((
+                                            format!(
+                                                "Copied #challenge= link [Assignment ID: {}] to clipboard!",
+                                                ChipSim::challenge_fingerprint(&chal)
+                                            ),
+                                            ACCENT_GREEN,
+                                        ));
+                                        sim.pending_sfx.push(SfxEvent::Success);
+                                    }
+                                }
+
+                                if ui
+                                    .add(action_btn("TEST AS STUDENT", ACCENT_CYAN, false, 146.0))
+                                    .on_hover_text(
+                                        "Try solving your custom challenge right now as a student (your Sandbox solution remains saved!)",
+                                    )
+                                    .clicked()
+                                {
+                                    let chal = sim.build_challenge_blueprint();
+                                    if chal.challenge_inventory.as_ref().is_none_or(|m| m.is_empty()) {
+                                        sim.sandbox_json_msg = Some((
+                                            "Add at least 1 gate to the Student Gate Inventory before testing!"
+                                                .into(),
+                                            ACCENT_RED,
+                                        ));
+                                        sim.pending_sfx.push(SfxEvent::Fail);
+                                    } else if sim.load_sandbox_blueprint(chal, true).is_ok() {
                                         close_modal = true;
                                         sim.pending_sfx.push(SfxEvent::Place);
                                     }
                                 }
-                                Err(e) => {
-                                    sim.sandbox_json_msg = Some((e, ACCENT_RED));
-                                    sim.pending_sfx.push(SfxEvent::Fail);
-                                }
-                            }
-                        }
 
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui
+                                        .add(action_btn("CLOSE [ESC]", ACCENT_PURPLE, false, 118.0))
+                                        .clicked()
+                                    {
+                                        close_modal = true;
+                                    }
+                                });
+                            });
+                        }
+                    }
+                });
+        }
+
+        // 6B. Student Challenge Briefing & Tamper-Evident Completion Receipt [H]
+        Overlay::ChallengeInfo => {
+            let w = 660.0_f32.min(screen.width() - 32.0);
+            let solved = sim.sim_state == SimState::Success;
+            let border = if solved { ACCENT_GREEN } else { ACCENT_AMBER };
+            let chal_id = sim
+                .active_challenge_bp
+                .as_ref()
+                .map(ChipSim::challenge_fingerprint)
+                .unwrap_or_else(|| "----".to_string());
+
+            egui::Window::new("CHALLENGE BRIEFING")
+                .order(Order::Foreground)
+                .collapsible(false)
+                .resizable(false)
+                .title_bar(false)
+                .min_width(w)
+                .max_width(w)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(modal_frame(border))
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.image((emblem_tex.id(), Vec2::splat(34.0)));
+                        ui.vertical(|ui| {
+                            ui.label(
+                                RichText::new(format!("EDUCATOR QUANTUM CHALLENGE  |  ID: {chal_id}"))
+                                    .monospace()
+                                    .strong()
+                                    .size(11.0)
+                                    .color(ACCENT_AMBER),
+                            );
+                            ui.label(
+                                RichText::new(&sim.challenge_title)
+                                    .strong()
+                                    .size(18.0)
+                                    .color(TEXT_WHITE),
+                            );
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                            if close_x_btn(ui) {
+                                close_modal = true;
+                            }
+                        });
+                    });
+                    ui.add_space(10.0);
+
+                    egui::Frame::NONE
+                        .fill(Color32::from_rgb(14, 28, 40))
+                        .stroke(Stroke::new(1.0_f32, ACCENT_CYAN))
+                        .corner_radius(CornerRadius::same(7))
+                        .inner_margin(egui::Margin::symmetric(12, 10))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(
+                                RichText::new("INSTRUCTOR GOAL PROMPT")
+                                    .strong()
+                                    .size(10.5)
+                                    .color(ACCENT_CYAN),
+                            );
+                            ui.add_space(3.0);
+                            ui.label(RichText::new(&sim.challenge_goal).size(13.5).color(TEXT_WHITE));
+                            ui.add_space(4.0);
+                            ui.label(
+                                RichText::new(format!(
+                                    "3-Star Optimal Gate Par: <= {} gate(s)  |  Target: {}",
+                                    sim.challenge_par,
+                                    sim.active_target().short_badge()
+                                ))
+                                .monospace()
+                                .size(11.0)
+                                .color(ACCENT_AMBER),
+                            );
+                        });
+
+                    ui.add_space(10.0);
+                    if solved {
+                        let stars = sim.compute_current_stars();
+                        egui::Frame::NONE
+                            .fill(Color32::from_rgb(16, 36, 28))
+                            .stroke(Stroke::new(1.5_f32, ACCENT_GREEN))
+                            .corner_radius(CornerRadius::same(8))
+                            .inner_margin(egui::Margin::symmetric(14, 10))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    let (s_rect, _) =
+                                        ui.allocate_exact_size(Vec2::new(52.0, 18.0), egui::Sense::hover());
+                                    draw_star_trio(
+                                        ui.painter(),
+                                        Pos2::new(s_rect.left() + 2.0, s_rect.center().y),
+                                        6.0,
+                                        stars,
+                                    );
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "CHALLENGE SOLVED! ({stars}/3 STARS, {} GATE(S) USED)",
+                                            sim.user_placed_count()
+                                        ))
+                                        .strong()
+                                        .size(13.5)
+                                        .color(ACCENT_GREEN),
+                                    );
+                                });
+                                ui.add_space(6.0);
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new("STUDENT NAME:")
+                                            .strong()
+                                            .size(11.0)
+                                            .color(TEXT_MUTED),
+                                    );
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut sim.cert_student_name)
+                                            .hint_text("Enter your name before copying verification code...")
+                                            .desired_width(270.0),
+                                    );
+                                });
+                                if let Some(code) = sim.active_challenge_verification_code() {
+                                    ui.add_space(6.0);
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.label(
+                                            RichText::new(format!("VERIFICATION CODE:  {code}"))
+                                                .monospace()
+                                                .strong()
+                                                .size(13.0)
+                                                .color(ACCENT_AMBER),
+                                        );
+                                        if ui
+                                            .add(action_btn(
+                                                "COPY VERIFICATION RECEIPT",
+                                                ACCENT_GREEN,
+                                                true,
+                                                206.0,
+                                            ))
+                                            .clicked()
+                                        {
+                                            if let Some(receipt) = sim.active_challenge_receipt() {
+                                                ctx.copy_text(receipt);
+                                                sim.status_msg = format!(
+                                                    "Copied Student Verification Receipt ({code}) to clipboard!"
+                                                );
+                                                sim.status_color = ACCENT_GREEN;
+                                                sim.pending_sfx.push(SfxEvent::ThreeStar);
+                                            }
+                                        }
+                                    });
+                                }
+                            });
+                    } else {
+                        ui.label(
+                            RichText::new(
+                                "Place gates from your assigned right-hand inventory and press RUN PULSE [SPACE] to earn your verification code!",
+                            )
+                            .size(12.5)
+                            .color(TEXT_MUTED),
+                        );
+                    }
+
+                    ui.add_space(12.0);
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add(action_btn("RESET CHALLENGE [R]", ACCENT_RED, false, 155.0))
+                            .clicked()
+                        {
+                            sim.reset_challenge();
+                            close_modal = true;
+                            sim.pending_sfx.push(SfxEvent::Select);
+                        }
+                        if ui
+                            .add(action_btn("BACK TO SANDBOX [S]", ACCENT_PURPLE, false, 158.0))
+                            .on_hover_text("Exit challenge mode and return to Free-Build Sandbox")
+                            .clicked()
+                        {
+                            sim.enter_sandbox();
+                            close_modal = true;
+                            sim.pending_sfx.push(SfxEvent::Select);
+                        }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add(action_btn("CLOSE [ESC]", ACCENT_PURPLE, false, 120.0)).clicked() {
+                            if ui
+                                .add(action_btn("CONTINUE [ENTER]", border, true, 146.0))
+                                .clicked()
+                            {
                                 close_modal = true;
                             }
                         });
@@ -991,10 +1684,13 @@ pub fn draw_modal_overlay(
                                 ui.horizontal(|ui| {
                                     ui.vertical(|ui| {
                                         ui.label(
-                                            RichText::new("CERTIFIED QUANTUM COMPUTING ARCHITECT — ALL 25 LABS VERIFIED!")
-                                                .strong()
-                                                .size(13.0)
-                                                .color(ACCENT_GREEN),
+                                            RichText::new(format!(
+                                                "CERTIFIED QUANTUM COMPUTING ARCHITECT — ALL {} LABS VERIFIED!",
+                                                sim.levels.len()
+                                            ))
+                                            .strong()
+                                            .size(13.0)
+                                            .color(ACCENT_GREEN),
                                         );
                                         ui.label(
                                             RichText::new(format!(
@@ -1087,7 +1783,10 @@ pub fn draw_modal_overlay(
                             .clicked()
                         {
                             ctx.copy_text(sim.generate_lab_report_markdown());
-                            sim.status_msg = "Copied 25-Lab Markdown Lab Report to clipboard!".into();
+                            sim.status_msg = format!(
+                                "Copied {}-Lab Markdown Lab Report to clipboard!",
+                                sim.levels.len()
+                            );
                             sim.status_color = ACCENT_GREEN;
                             sim.pending_sfx.push(SfxEvent::Select);
                         }

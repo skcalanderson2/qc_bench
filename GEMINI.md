@@ -7,15 +7,15 @@
 * `src/main.rs` — Native (`eframe::run_native`) & WebAssembly (`eframe::WebRunner`, `#qc_bench_canvas`) entry points.
 * `src/model.rs` — Core enums (`InitState`, `Placeable`, `PlacedOp`, `CellHazard`, `FixedBlockKind`, `TargetSpec`, `Overlay`), `SandboxBlueprint` + `#bp=` & `#challenge=` base64url codecs.
 * `src/quantum.rs` — Exact `Complex64` statevector & weighted measurement-branch ensemble engine (`QuantumRegister`), Bloch partial traces, pairwise entanglement indicator, $T_1$/$T_2^*$/$ZZ$/Anharmonicity channels, and 1,024-shot sampler.
-* `src/qasm.rs` — Standard `OPENQASM 3.0;` circuit exporter.
-* `src/levels.rs` — `Lab 0` Plain-English Symbols Primer + **24 Campaign Levels** (Acts I–IV, 25 labs total) + `HARDWARE_DOCS` specs.
-* `src/glossary.rs` — 33-entry searchable plain-language Quantum Computing & Cryogenic QPU Encyclopedia (`[T]`).
-* `src/sim.rs` — `ChipSim` 60 Hz pulse simulator, `+10ns` column stepper, 4-probe tomographic & 16-branch QEC verifier, CHSH `S` evaluator, 64-step Undo/Redo, printable HTML/SVG Certificate generator, and unit tests solving all 25 labs.
+* `src/qasm.rs` — Standard `OPENQASM 2.0` / `3.0` circuit exporter & importer.
+* `src/levels.rs` — `Lab 0` Plain-English Symbols Primer + **28 Campaign Levels** (Acts I–V, 29 labs total) + `HARDWARE_DOCS` specs.
+* `src/glossary.rs` — 37-entry searchable plain-language Quantum Computing & Cryogenic QPU Encyclopedia (`[T]`).
+* `src/sim.rs` — `ChipSim` 60 Hz pulse simulator, `+10ns` column stepper, multi-probe QEC & `[[4,2,2]]` verifier, Educator `#challenge=` Builder + SHA-256 receipts, click-and-drag stroke editor, 64-step Undo/Redo, printable HTML/SVG Certificate generator, and unit tests solving all 29 labs.
 * `src/render_bench.rs` — Procedural cryogenic QPU chip, superconducting waveguide rails, couplers, entanglement chords, and multi-qubit gate schematics.
-* `src/render_scopes.rs` — Bottom 3-pane diagnostic deck (Statevector Spectrum, 3D Bloch Spheres, Fidelity/CHSH/Coherence trace) + 25 lab pills (`0..24` + `SANDBOX`).
-* `src/ui_modals.rs` — All 8 foreground modals (`egui::Order::Foreground` strictly above `Middle` backdrop).
+* `src/render_scopes.rs` — Bottom 3-pane diagnostic deck (Statevector Spectrum, 3D Bloch Spheres, Fidelity/CHSH/Coherence trace) + 29 lab pills (`0..28` + `SANDBOX`).
+* `src/ui_modals.rs` — All 9 foreground modals (`egui::Order::Foreground` strictly above `Middle` backdrop).
 * `src/audio.rs` — 15 procedural 44.1 kHz PCM waveforms (`rodio` on desktop; Safari-safe WebAudio bridge on WASM).
-* `src/video.rs` & `src/updater.rs` — All 25/25 live `docs/videos.json` YouTube Lab Video Guides (`[V]`, verified unique in `cargo test`) and desktop GitHub Releases self-updater.
+* `src/video.rs` & `src/updater.rs` — All 29/29 live `docs/videos.json` YouTube Lab Video Guides (`[V]`, verified unique in `cargo test`) and desktop GitHub Releases self-updater.
 
 ## Critical Guardrails
 * **ASCII-Only UI Glyphs:** Never use Unicode arrows/stars/daggers (`→`, `★`, `†`, `⟨`, `⟩`) in `egui` text; use ASCII (`->`, `*`, `S+`, `|psi>`) or procedural `egui::Painter` shapes (`draw_star_trio`, `draw_bloch_sphere`).

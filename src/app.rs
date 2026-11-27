@@ -170,10 +170,12 @@ impl QcBenchApp {
             if h.contains("#bp=") || h.contains("#challenge=") {
                 if let Ok((bp, is_chal)) = SandboxBlueprint::from_share_str(&h) {
                     if sim.load_sandbox_blueprint(bp, is_chal).is_ok() {
-                        if !is_chal {
+                        if is_chal {
+                            initial_overlay = Overlay::ChallengeInfo;
+                        } else {
                             sim.enter_sandbox();
+                            initial_overlay = Overlay::None;
                         }
-                        initial_overlay = Overlay::None;
                     }
                 }
             }
@@ -294,7 +296,10 @@ impl QcBenchApp {
                         self.sfx.play(SfxEvent::Select);
                         return;
                     }
-                } else if matches!(self.overlay, Overlay::Level(_) | Overlay::Comp(_)) {
+                } else if matches!(
+                    self.overlay,
+                    Overlay::Level(_) | Overlay::Comp(_) | Overlay::ChallengeInfo
+                ) {
                     if let Overlay::Level(idx) = self.overlay {
                         if ctx.input(|i| i.key_pressed(Key::V)) {
                             if let Some(vid) = self.videos.id_for_level(idx) {
@@ -446,6 +451,8 @@ impl QcBenchApp {
             self.sfx.play(SfxEvent::Select);
             if self.sim.sandbox_mode {
                 self.sim.reset_pulse_state();
+            } else if self.sim.challenge_mode {
+                self.sim.reset_challenge();
             } else {
                 let cur = self.sim.level_idx;
                 self.switch_level(cur, Some(false));
@@ -459,6 +466,8 @@ impl QcBenchApp {
             if self.sim.sandbox_mode {
                 self.sim.refresh_sandbox_json();
                 self.overlay = Overlay::SandboxShare;
+            } else if self.sim.challenge_mode {
+                self.overlay = Overlay::ChallengeInfo;
             } else {
                 self.overlay = Overlay::Level(self.sim.level_idx);
             }
@@ -529,6 +538,7 @@ const SANDBOX_MULTIQ: &[SandboxTool] = &[
 const SANDBOX_HW: &[SandboxTool] = &[
     SandboxTool::CycleInit,
     SandboxTool::ToggleCoupler,
+    SandboxTool::ToggleLock,
     SandboxTool::Gate(Placeable::Echo),
     SandboxTool::Gate(Placeable::Drag),
     SandboxTool::Gate(Placeable::Isol),
@@ -542,7 +552,7 @@ const SANDBOX_HW: &[SandboxTool] = &[
 fn sandbox_tool_info(t: SandboxTool) -> (&'static str, &'static str, Color32, Option<&'static str>) {
     match t {
         SandboxTool::Gate(g) => (g.name(), g.desc(), g.color(), Some(g.doc_key())),
-        SandboxTool::Hazard(h) => (h.label(), "Toggle QPU environmental chip hazard", h.color(), Some(h.doc_key())),
+        SandboxTool::Hazard(h) => (h.label(), "Click or drag to paint QPU chip hazard", h.color(), Some(h.doc_key())),
         SandboxTool::CycleInit => (
             "Cycle Rail Input",
             "Click rail to cycle |0>, |1>, |+>, |->, |+i>, |psi>",
@@ -553,6 +563,12 @@ fn sandbox_tool_info(t: SandboxTool) -> (&'static str, &'static str, Color32, Op
             "Toggle Coupler",
             "Click rail q to toggle physical coupler (q, q+1)",
             ACCENT_TEAL,
+            None,
+        ),
+        SandboxTool::ToggleLock => (
+            "Lock/Unlock Gate",
+            "Lock gate [FIXED] on chip for #challenge= links",
+            ACCENT_AMBER,
             None,
         ),
     }
@@ -606,10 +622,12 @@ impl eframe::App for QcBenchApp {
                 if h.contains("#bp=") || h.contains("#challenge=") {
                     if let Ok((bp, is_chal)) = SandboxBlueprint::from_share_str(&h) {
                         if self.sim.load_sandbox_blueprint(bp, is_chal).is_ok() {
-                            if !is_chal {
+                            if is_chal {
+                                self.overlay = Overlay::ChallengeInfo;
+                            } else {
                                 self.sim.enter_sandbox();
+                                self.overlay = Overlay::None;
                             }
-                            self.overlay = Overlay::None;
                             self.sfx.play(SfxEvent::Place);
                         }
                     }
@@ -713,6 +731,23 @@ impl eframe::App for QcBenchApp {
                             if ui.add_enabled(!modal_open, b_btn).clicked() {
                                 self.sim.refresh_sandbox_json();
                                 self.overlay = Overlay::SandboxShare;
+                                self.sfx.play(SfxEvent::Select);
+                            }
+                        } else if self.sim.challenge_mode {
+                            let solved = self.sim.sim_state == SimState::Success;
+                            let c_col = if solved { ACCENT_GREEN } else { ACCENT_AMBER };
+                            let c_btn = egui::Button::new(
+                                RichText::new(if solved { "RECEIPT" } else { "BRIEFING" })
+                                    .strong()
+                                    .size(10.5)
+                                    .color(c_col),
+                            )
+                            .fill(Color32::from_rgb(34, 28, 16))
+                            .stroke(Stroke::new(1.0_f32, c_col))
+                            .corner_radius(CornerRadius::same(5))
+                            .min_size(Vec2::new(72.0, 24.0));
+                            if ui.add_enabled(!modal_open, c_btn).clicked() {
+                                self.overlay = Overlay::ChallengeInfo;
                                 self.sfx.play(SfxEvent::Select);
                             }
                         } else {
@@ -938,7 +973,7 @@ impl eframe::App for QcBenchApp {
                         });
                 } else {
                     ui.label(
-                        RichText::new("Tap: Place  |  2-Click: CNOT/SWAP  |  R-Click: Remove")
+                        RichText::new("Click/Drag: 1Q  |  2-Click: CNOT/SWAP  |  R-Drag: Erase")
                             .size(11.0)
                             .color(TEXT_MUTED),
                     );
@@ -1069,6 +1104,48 @@ impl eframe::App for QcBenchApp {
                                     self.overlay = Overlay::SandboxShare;
                                     self.sfx.play(SfxEvent::Select);
                                 }
+                            } else if self.sim.challenge_mode {
+                                let sb_back = egui::Button::new(
+                                    RichText::new("SANDBOX [S]")
+                                        .strong()
+                                        .size(12.0)
+                                        .color(ACCENT_PURPLE),
+                                )
+                                .fill(PANEL_BG)
+                                .stroke(Stroke::new(1.0_f32, ACCENT_PURPLE))
+                                .corner_radius(CornerRadius::same(6))
+                                .min_size(Vec2::new(108.0, 40.0));
+                                if ui.add_enabled(!modal_open, sb_back).clicked() {
+                                    self.sim.enter_sandbox();
+                                    self.sfx.play(SfxEvent::Select);
+                                }
+
+                                let solved = self.sim.sim_state == SimState::Success;
+                                let rcpt_btn = egui::Button::new(
+                                    RichText::new(if solved {
+                                        "VERIFY CODE [H]"
+                                    } else {
+                                        "CHALLENGE GOAL"
+                                    })
+                                    .strong()
+                                    .size(12.5)
+                                    .color(if solved { BG_DARK } else { ACCENT_AMBER }),
+                                )
+                                .fill(if solved {
+                                    ACCENT_GREEN
+                                } else {
+                                    Color32::from_rgb(38, 30, 16)
+                                })
+                                .stroke(Stroke::new(
+                                    1.0_f32,
+                                    if solved { ACCENT_GREEN } else { ACCENT_AMBER },
+                                ))
+                                .corner_radius(CornerRadius::same(6))
+                                .min_size(Vec2::new(ui.available_width(), 40.0));
+                                if ui.add_enabled(!modal_open, rcpt_btn).clicked() {
+                                    self.overlay = Overlay::ChallengeInfo;
+                                    self.sfx.play(SfxEvent::Select);
+                                }
                             } else {
                                 let can_prev = self.sim.level_idx > 0;
                                 let prev_btn = egui::Button::new(
@@ -1155,6 +1232,8 @@ impl eframe::App for QcBenchApp {
 
                             let r_lbl = if self.sim.sandbox_mode {
                                 "STOP PULSE [R]"
+                            } else if self.sim.challenge_mode {
+                                "RESET CHAL [R]"
                             } else {
                                 "RESET LEVEL [R]"
                             };
@@ -1169,6 +1248,8 @@ impl eframe::App for QcBenchApp {
                                 self.sfx.play(SfxEvent::Select);
                                 if self.sim.sandbox_mode {
                                     self.sim.reset_pulse_state();
+                                } else if self.sim.challenge_mode {
+                                    self.sim.reset_challenge();
                                 } else {
                                     let cur = self.sim.level_idx;
                                     self.switch_level(cur, Some(false));
@@ -1299,6 +1380,10 @@ impl eframe::App for QcBenchApp {
                         open_lab_video(self.sim.levels[self.sim.level_idx].title, vid);
                         self.sfx.play(SfxEvent::Select);
                     }
+                }
+                if act.open_challenge_info {
+                    self.overlay = Overlay::ChallengeInfo;
+                    self.sfx.play(SfxEvent::Select);
                 }
             });
 

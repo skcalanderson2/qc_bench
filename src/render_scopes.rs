@@ -15,6 +15,7 @@ pub struct DeckAction {
     pub open_hint: bool,
     pub open_lab_report: bool,
     pub open_video: bool,
+    pub open_challenge_info: bool,
 }
 
 fn draw_dashed_hline(p: &Painter, x1: f32, x2: f32, y: f32, color: Color32) {
@@ -196,6 +197,7 @@ pub fn draw_telemetry_deck(
         open_hint: false,
         open_lab_report: false,
         open_video: false,
+        open_challenge_info: false,
     };
 
     let header_title = if sim.sandbox_mode {
@@ -217,8 +219,16 @@ pub fn draw_telemetry_deck(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.label(egui::RichText::new(&header_title).strong().size(14.0).color(header_col));
-        if !sim.sandbox_mode && !sim.challenge_mode {
-            let earned = sim.level_stars.get(&sim.level_idx).copied().unwrap_or(0);
+        if !sim.sandbox_mode {
+            let earned = if sim.challenge_mode {
+                if sim.sim_state == SimState::Success {
+                    sim.compute_current_stars()
+                } else {
+                    0
+                }
+            } else {
+                sim.level_stars.get(&sim.level_idx).copied().unwrap_or(0)
+            };
             let (s_rect, _) = ui.allocate_exact_size(Vec2::new(48.0, 16.0), egui::Sense::hover());
             draw_star_trio(ui.painter(), Pos2::new(s_rect.left() + 2.0, s_rect.center().y), 5.8, earned);
         }
@@ -359,13 +369,42 @@ pub fn draw_telemetry_deck(
             .min_size(Vec2::new(98.0, 20.0));
             if ui
                 .add_enabled(allow_input, rep_btn)
-                .on_hover_text("Open 25-Lab Quantum Lab Report & Printable Completion Certificate [G]")
+                .on_hover_text("Open 29-Lab Quantum Lab Report & Printable Completion Certificate [G]")
                 .clicked()
             {
                 action.open_lab_report = true;
             }
 
-            if !sim.sandbox_mode && !sim.challenge_mode {
+            if sim.challenge_mode {
+                let solved = sim.sim_state == SimState::Success;
+                let c_lbl = if solved {
+                    "VERIFY CODE [H]"
+                } else {
+                    "CHALLENGE [H]"
+                };
+                let c_col = if solved { ACCENT_GREEN } else { ACCENT_AMBER };
+                let c_btn = egui::Button::new(
+                    egui::RichText::new(c_lbl)
+                        .strong()
+                        .size(9.5)
+                        .color(if solved { BG_DARK } else { c_col }),
+                )
+                .fill(if solved {
+                    ACCENT_GREEN
+                } else {
+                    Color32::from_rgb(38, 30, 16)
+                })
+                .stroke(Stroke::new(1.0_f32, c_col))
+                .corner_radius(CornerRadius::same(4))
+                .min_size(Vec2::new(92.0, 20.0));
+                if ui
+                    .add_enabled(allow_input, c_btn)
+                    .on_hover_text("View Instructor Challenge Briefing & Student Verification Code [H]")
+                    .clicked()
+                {
+                    action.open_challenge_info = true;
+                }
+            } else if !sim.sandbox_mode {
                 let hint_btn = egui::Button::new(
                     egui::RichText::new("HINT [I]").strong().size(9.5).color(ACCENT_PURPLE),
                 )
@@ -617,10 +656,10 @@ pub fn draw_telemetry_deck(
         }
     });
 
-    // Row 4: Lab 0 Primer + 24 Campaign Level Pills (`0..24`) + SANDBOX [S] Pill
+    // Row 4: Lab 0 Primer + 28 Campaign Level Pills (`0..28`) + SANDBOX [S] Pill
     ui.add_space(3.0);
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(3.5, 3.0);
+        ui.spacing_mut().item_spacing = Vec2::new(2.8, 3.0);
         for idx in 0..sim.levels.len() {
             let is_cur = !sim.sandbox_mode && !sim.challenge_mode && sim.level_idx == idx;
             let done = sim.completed_levels.contains(&idx);
@@ -660,7 +699,7 @@ pub fn draw_telemetry_deck(
             } else {
                 format!("{idx}")
             };
-            let min_w = if is_primer { 44.0 } else { 23.0 };
+            let min_w = if is_primer { 42.0 } else { 21.0 };
             let btn = egui::Button::new(
                 egui::RichText::new(lbl)
                     .strong()

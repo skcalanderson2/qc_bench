@@ -298,6 +298,34 @@ pub const GLOSSARY_TERMS: &[GlossaryEntry] = &[
         summary: "Spreads |psi> across 3 rails (|000> and |111> for bit flips, or |+++> and |---> for sign flips). CNOT gates check which rail disagrees without peeking at |psi>, and Toffoli (CCX) fixes it!",
         bench_context: "Tested against every possible single-rail glitch in Levels 23 and 24.",
     },
+    GlossaryEntry {
+        abbr: "VQE",
+        term: "Variational Quantum Eigensolver",
+        category: GlossaryCategory::Algorithms,
+        summary: "A teamwork algorithm for chemistry and materials: a quantum chip prepares a trial molecule state using tunable rotation dials (like Ry), and a classical computer adjusts the dial until the molecule settles into its lowest-energy ground state!",
+        bench_context: "Level 25: tune Ry(-45) + CNOT on a two-orbital hydrogen model to reach minimum energy.",
+    },
+    GlossaryEntry {
+        abbr: "E-SWAP",
+        term: "Entanglement Swapping",
+        category: GlossaryCategory::Algorithms,
+        summary: "Links two distant qubits that have NEVER touched each other! By entangling (q0, q1) and (q2, q3) separately, measuring middle partners (q1, q2) together, and sending 2 classical fix bits to q3, outer rails q0 and q3 snap into entangled twins!",
+        bench_context: "Level 26: powers long-distance quantum repeaters and modular multi-chip quantum computers.",
+    },
+    GlossaryEntry {
+        abbr: "[[4,2,2]]",
+        term: "[[4,2,2]] Error-Detecting Code",
+        category: GlossaryCategory::ErrorCorrection,
+        summary: "Packs TWO protected data qubits into FOUR physical rails! Two helper syndrome rails act like smoke alarms: one lights up on ANY single X bit-flip, and the other lights up on ANY single Z wave-sign flip.",
+        bench_context: "Level 27: unpack the 4-rail block so q[2] catches all X glitches and q[3] catches all Z glitches.",
+    },
+    GlossaryEntry {
+        abbr: "QPE",
+        term: "Quantum Phase Estimation",
+        category: GlossaryCategory::Algorithms,
+        summary: "Acts like a digital quantum protractor: fires 1x, 2x, and 4x powers of a mystery gate controlled by dial rails, bounces its turn angle onto those dials via phase kickback, and uses Reverse QFT+ to read out the exact angle in binary!",
+        bench_context: "Level 28: prepare eigenstate |1>, steady drift with Spin-Echo, and read out 5/8 (|101>)!",
+    },
 ];
 
 pub fn filter_glossary(state: &GlossaryState) -> Vec<&'static GlossaryEntry> {
