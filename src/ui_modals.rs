@@ -1821,7 +1821,8 @@ pub fn draw_modal_overlay(
         #[cfg(not(target_arch = "wasm32"))]
         Overlay::Update => {
             let snap = updater.snapshot();
-            let w = 580.0_f32.min(screen.width() - 32.0);
+            let w = 650.0_f32.min(screen.width() - 32.0);
+            let notes_max_h = (screen.height() - 280.0).clamp(180.0, 320.0);
             egui::Window::new("SOFTWARE UPDATE")
                 .order(Order::Foreground)
                 .collapsible(false)
@@ -1832,6 +1833,10 @@ pub fn draw_modal_overlay(
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .frame(modal_frame(ACCENT_AMBER))
                 .show(ctx, |ui| {
+                    let mut style = (*ui.ctx().style()).clone();
+                    style.spacing.scroll = egui::style::ScrollStyle::solid();
+                    ui.set_style(style);
+
                     ui.horizontal(|ui| {
                         ui.label(
                             RichText::new("QC BENCH — DESKTOP SOFTWARE UPDATE")
@@ -1856,20 +1861,27 @@ pub fn draw_modal_overlay(
                     if let Some(info) = &snap.release_info {
                         ui.add_space(8.0);
                         ui.label(
-                            RichText::new(format!("Release Notes — v{}", info.version))
+                            RichText::new(format!("RELEASE NOTES — v{}", info.version))
                                 .strong()
-                                .size(11.5)
+                                .size(11.0)
                                 .color(ACCENT_CYAN),
                         );
-                        egui::ScrollArea::vertical()
-                            .id_salt("update_notes_scroll")
-                            .max_height(240.0)
-                            .auto_shrink([false, true])
+                        ui.add_space(4.0);
+                        egui::Frame::NONE
+                            .fill(Color32::from_rgb(11, 16, 26))
+                            .stroke(Stroke::new(1.0_f32, GRID_LINE))
+                            .corner_radius(CornerRadius::same(7))
+                            .inner_margin(egui::Margin::symmetric(12, 10))
                             .show(ui, |ui| {
-                            for line in info.notes.lines() {
-                                ui.label(RichText::new(line).size(12.0).color(TEXT_MUTED));
-                            }
-                        });
+                                ui.set_width(ui.available_width());
+                                egui::ScrollArea::vertical()
+                                    .id_salt("update_notes_scroll")
+                                    .max_height(notes_max_h)
+                                    .auto_shrink([false, true])
+                                    .show(ui, |ui| {
+                                        render_markdown_notes(ui, &info.notes);
+                                    });
+                            });
                     }
 
                     ui.add_space(10.0);
@@ -1997,4 +2009,378 @@ fn primer_card(ui: &mut egui::Ui, heading: &str, accent: Color32, rows: &[(&str,
             }
         });
     ui.add_space(7.0);
+}
+
+/// Replaces unsupported default-font Unicode glyphs with crisp ASCII equivalents.
+fn sanitize_release_glyphs(s: &str) -> String {
+    s.replace('→', "->")
+        .replace('←', "<-")
+        .replace('↔', "<->")
+        .replace('↶', "Undo")
+        .replace('↷', "Redo")
+        .replace('✓', "OK")
+        .replace('★', "*")
+        .replace('†', "+")
+        .replace('⟨', "<")
+        .replace('⟩', ">")
+        .replace('↑', "^")
+        .replace('↓', "v")
+}
+
+/// Converts simple inline LaTeX math `$H_2$`, `$T_2^*$`, `$\Phi^+$` into clean ASCII code text.
+fn clean_inline_math(math: &str) -> String {
+    let mut out = String::with_capacity(math.len());
+    let s = math
+        .replace("\\psi", "psi")
+        .replace("\\Psi", "Psi")
+        .replace("\\phi", "phi")
+        .replace("\\Phi", "Phi")
+        .replace("\\theta", "theta")
+        .replace("\\approx", "~")
+        .replace("\\times", "x")
+        .replace("\\sqrt", "sqrt");
+    let chars: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '_' => {
+                // Drop subscript underscore before digits/braces (`H_2` -> `H2`, `T_{1}` -> `T1`)
+                if i + 1 < chars.len() && (chars[i + 1].is_ascii_alphanumeric() || chars[i + 1] == '{') {
+                    i += 1;
+                    continue;
+                }
+                out.push('_');
+            }
+            '^' => {
+                // Keep `*` or `+` superscripts directly (`T_2^*` -> `T2*`), keep `^` for numeric powers
+                if i + 1 < chars.len() && matches!(chars[i + 1], '*' | '+') {
+                    i += 1;
+                    continue;
+                }
+                out.push('^');
+            }
+            '{' | '}' | '\\' => {}
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    out
+}
+
+fn append_inline_markdown(
+    job: &mut egui::text::LayoutJob,
+    text: &str,
+    base_size: f32,
+    base_col: Color32,
+    bold: bool,
+    italic: bool,
+) {
+    let text_fmt = egui::TextFormat {
+        font_id: egui::FontId::proportional(if bold { base_size + 0.4 } else { base_size }),
+        color: if bold { TEXT_WHITE } else { base_col },
+        italics: italic,
+        ..Default::default()
+    };
+    let code_fmt = egui::TextFormat {
+        font_id: egui::FontId::monospace((base_size - 0.7).max(10.0)),
+        color: ACCENT_AMBER,
+        background: Color32::from_rgb(24, 34, 48),
+        ..Default::default()
+    };
+    let math_fmt = egui::TextFormat {
+        font_id: egui::FontId::monospace((base_size - 0.5).max(10.0)),
+        color: ACCENT_TEAL,
+        ..Default::default()
+    };
+    let link_fmt = egui::TextFormat {
+        font_id: egui::FontId::proportional(base_size),
+        color: ACCENT_CYAN,
+        underline: Stroke::new(1.0_f32, ACCENT_CYAN),
+        ..Default::default()
+    };
+
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    let mut plain_start = 0;
+    let flush_plain = |job: &mut egui::text::LayoutJob, start: usize, end: usize| {
+        if end > start {
+            job.append(&text[start..end], 0.0, text_fmt.clone());
+        }
+    };
+
+    while i < bytes.len() {
+        // Bold: `**...**` (recursively parses nested `` `code` ``, `$math$`, and `[link](url)`!)
+        if !bold && bytes[i..].starts_with(b"**") {
+            if let Some(rel_end) = text[i + 2..].find("**") {
+                if rel_end > 0 {
+                    flush_plain(job, plain_start, i);
+                    append_inline_markdown(
+                        job,
+                        &text[i + 2..i + 2 + rel_end],
+                        base_size,
+                        TEXT_WHITE,
+                        true,
+                        italic,
+                    );
+                    i += 2 + rel_end + 2;
+                    plain_start = i;
+                    continue;
+                }
+            }
+        }
+        // Inline code: `` `...` ``
+        if bytes[i] == b'`' {
+            if let Some(rel_end) = text[i + 1..].find('`') {
+                flush_plain(job, plain_start, i);
+                job.append(&text[i + 1..i + 1 + rel_end], 0.0, code_fmt.clone());
+                i += 1 + rel_end + 1;
+                plain_start = i;
+                continue;
+            }
+        }
+        // Inline LaTeX math: `$...$` (non-empty, no leading/trailing space)
+        if bytes[i] == b'$' && !bytes[i..].starts_with(b"$$") {
+            if let Some(rel_end) = text[i + 1..].find('$') {
+                let inner = &text[i + 1..i + 1 + rel_end];
+                if !inner.is_empty() && !inner.starts_with(' ') && !inner.ends_with(' ') {
+                    flush_plain(job, plain_start, i);
+                    job.append(&clean_inline_math(inner), 0.0, math_fmt.clone());
+                    i += 1 + rel_end + 1;
+                    plain_start = i;
+                    continue;
+                }
+            }
+        }
+        // Markdown link: `[label](url)`
+        if bytes[i] == b'[' {
+            if let Some(close_br) = text[i + 1..].find("](") {
+                let after_mid = i + 1 + close_br + 2;
+                if let Some(close_par) = text[after_mid..].find(')') {
+                    flush_plain(job, plain_start, i);
+                    let label = &text[i + 1..i + 1 + close_br];
+                    job.append(label, 0.0, link_fmt.clone());
+                    i = after_mid + close_par + 1;
+                    plain_start = i;
+                    continue;
+                }
+            }
+        }
+        // Bare URL: `https://...`
+        if text[i..].starts_with("https://") || text[i..].starts_with("http://") {
+            let end = text[i..]
+                .find(|c: char| c.is_whitespace() || c == ')' || c == ']')
+                .map(|r| i + r)
+                .unwrap_or(text.len());
+            flush_plain(job, plain_start, i);
+            job.append(&text[i..end], 0.0, link_fmt.clone());
+            i = end;
+            plain_start = i;
+            continue;
+        }
+        // Italic: `*text*` (single `*`, not `**`)
+        if !italic && bytes[i] == b'*' && !bytes[i..].starts_with(b"**") {
+            if let Some(rel_end) = text[i + 1..].find('*') {
+                if rel_end > 0 && !text[i + 1..i + 1 + rel_end].starts_with(' ') {
+                    flush_plain(job, plain_start, i);
+                    append_inline_markdown(
+                        job,
+                        &text[i + 1..i + 1 + rel_end],
+                        base_size,
+                        Color32::from_rgb(184, 200, 224),
+                        bold,
+                        true,
+                    );
+                    i += 1 + rel_end + 1;
+                    plain_start = i;
+                    continue;
+                }
+            }
+        }
+        let ch_len = text[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+        i += ch_len;
+    }
+    flush_plain(job, plain_start, text.len());
+}
+
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn render_markdown_notes(ui: &mut egui::Ui, markdown: &str) {
+    let clean = sanitize_release_glyphs(markdown);
+    let mut first_block = true;
+    let mut in_code_fence = false;
+    let mut code_buf = String::new();
+
+    for raw_line in clean.lines() {
+        let trimmed_start = raw_line.trim_start();
+        if trimmed_start.starts_with("```") {
+            if in_code_fence {
+                if !code_buf.trim().is_empty() {
+                    egui::Frame::NONE
+                        .fill(Color32::from_rgb(16, 22, 34))
+                        .stroke(Stroke::new(1.0_f32, GRID_LINE))
+                        .corner_radius(CornerRadius::same(5))
+                        .inner_margin(egui::Margin::symmetric(10, 6))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(code_buf.trim_end())
+                                        .monospace()
+                                        .size(11.5)
+                                        .color(ACCENT_AMBER),
+                                )
+                                .wrap(),
+                            );
+                        });
+                    ui.add_space(4.0);
+                }
+                code_buf.clear();
+                in_code_fence = false;
+            } else {
+                in_code_fence = true;
+                code_buf.clear();
+            }
+            continue;
+        }
+        if in_code_fence {
+            code_buf.push_str(raw_line);
+            code_buf.push('\n');
+            continue;
+        }
+
+        let leading_spaces = raw_line.len().saturating_sub(trimmed_start.len());
+        let line = trimmed_start.trim_end();
+        if line.is_empty() {
+            ui.add_space(4.0);
+            continue;
+        }
+
+        if let Some(h) = line.strip_prefix("### ") {
+            if !first_block {
+                ui.add_space(6.0);
+            }
+            let mut job = egui::text::LayoutJob::default();
+            append_inline_markdown(&mut job, h.trim(), 13.2, ACCENT_CYAN, false, false);
+            // Boost plain heading spans to ACCENT_CYAN strong look
+            for sec in &mut job.sections {
+                if sec.format.color == TEXT_WHITE || sec.format.color == ACCENT_CYAN {
+                    sec.format.color = ACCENT_CYAN;
+                }
+            }
+            ui.add(egui::Label::new(job).wrap());
+            ui.add_space(2.5);
+        } else if let Some(h) = line.strip_prefix("## ") {
+            if !first_block {
+                ui.add_space(7.0);
+            }
+            let mut job = egui::text::LayoutJob::default();
+            append_inline_markdown(&mut job, h.trim(), 14.5, ACCENT_AMBER, true, false);
+            ui.add(egui::Label::new(job).wrap());
+            ui.add_space(3.0);
+        } else if let Some(h) = line.strip_prefix("# ") {
+            if !first_block {
+                ui.add_space(8.0);
+            }
+            let mut job = egui::text::LayoutJob::default();
+            append_inline_markdown(&mut job, h.trim(), 15.5, ACCENT_CYAN, true, false);
+            ui.add(egui::Label::new(job).wrap());
+            ui.add_space(3.5);
+        } else if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            ui.horizontal_top(|ui| {
+                if leading_spaces >= 2 {
+                    ui.add_space(12.0);
+                }
+                ui.spacing_mut().item_spacing.x = 7.0;
+                let (dot_r, _) = ui.allocate_exact_size(Vec2::new(8.0, 16.0), egui::Sense::hover());
+                let dot_col = if leading_spaces >= 2 { ACCENT_PURPLE } else { ACCENT_CYAN };
+                ui.painter().circle_filled(
+                    Pos2::new(dot_r.center().x, dot_r.top() + 8.5),
+                    if leading_spaces >= 2 { 2.1 } else { 2.7 },
+                    dot_col,
+                );
+                let mut job = egui::text::LayoutJob::default();
+                append_inline_markdown(
+                    &mut job,
+                    item.trim(),
+                    12.3,
+                    Color32::from_rgb(186, 200, 222),
+                    false,
+                    false,
+                );
+                ui.add(egui::Label::new(job).wrap());
+            });
+            ui.add_space(2.5);
+        } else if let Some((num_part, rest)) = line
+            .split_once(". ")
+            .filter(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        {
+            ui.horizontal_top(|ui| {
+                if leading_spaces >= 2 {
+                    ui.add_space(12.0);
+                }
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(
+                    RichText::new(format!("{num_part}."))
+                        .monospace()
+                        .strong()
+                        .size(11.5)
+                        .color(ACCENT_AMBER),
+                );
+                let mut job = egui::text::LayoutJob::default();
+                append_inline_markdown(
+                    &mut job,
+                    rest.trim(),
+                    12.3,
+                    Color32::from_rgb(186, 200, 222),
+                    false,
+                    false,
+                );
+                ui.add(egui::Label::new(job).wrap());
+            });
+            ui.add_space(2.5);
+        } else if line == "---" || line == "***" {
+            ui.add_space(2.0);
+            ui.separator();
+            ui.add_space(2.0);
+        } else {
+            let mut job = egui::text::LayoutJob::default();
+            append_inline_markdown(
+                &mut job,
+                line,
+                12.4,
+                Color32::from_rgb(186, 200, 222),
+                false,
+                false,
+            );
+            ui.add(egui::Label::new(job).wrap());
+            ui.add_space(2.5);
+        }
+        first_block = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_notes_inline_markdown_strips_raw_syntax_and_formats_nested_spans() {
+        let sample = sanitize_release_glyphs(
+            "**Level 25 — Molecule Energy Tuner (`VQE`):** Tune ($H_2$) & $T_2^*$ via [Playlist](https://youtube.com/playlist?list=123) → 100%.",
+        );
+        let mut job = egui::text::LayoutJob::default();
+        append_inline_markdown(&mut job, &sample, 12.3, TEXT_MUTED, false, false);
+        assert!(
+            !job.text.contains("**")
+                && !job.text.contains('`')
+                && !job.text.contains("$H_2$")
+                && !job.text.contains("]("),
+            "Unexpected raw markdown in rendered text: {}",
+            job.text
+        );
+        assert!(job.text.contains("Level 25 — Molecule Energy Tuner (VQE):"));
+        assert!(job.text.contains("(H2)"));
+        assert!(job.text.contains("T2*"));
+        assert!(job.text.contains("Playlist"));
+        assert!(job.text.contains("-> 100%."));
+    }
 }
