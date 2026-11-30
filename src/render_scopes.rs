@@ -13,6 +13,7 @@ pub struct DeckAction {
     pub toggle_sandbox: bool,
     pub open_inspector: bool,
     pub open_hint: bool,
+    pub open_why: bool,
     pub open_lab_report: bool,
     pub open_video: bool,
     pub open_challenge_info: bool,
@@ -222,6 +223,7 @@ pub fn draw_telemetry_deck(
         toggle_sandbox: false,
         open_inspector: false,
         open_hint: false,
+        open_why: false,
         open_lab_report: false,
         open_video: false,
         open_challenge_info: false,
@@ -432,6 +434,21 @@ pub fn draw_telemetry_deck(
                     action.open_challenge_info = true;
                 }
             } else if !sim.sandbox_mode {
+                let why_btn = egui::Button::new(
+                    egui::RichText::new("WHY? [W]").strong().size(9.5).color(ACCENT_GREEN),
+                )
+                .fill(Color32::from_rgb(14, 38, 30))
+                .stroke(Stroke::new(1.0_f32, ACCENT_GREEN))
+                .corner_radius(CornerRadius::same(4))
+                .min_size(Vec2::new(58.0, 20.0));
+                if ui
+                    .add_enabled(allow_input, why_btn)
+                    .on_hover_text("Why this lab's concepts & technology matter in quantum computing [W]")
+                    .clicked()
+                {
+                    action.open_why = true;
+                }
+
                 let hint_btn = egui::Button::new(
                     egui::RichText::new("HINT [I]").strong().size(9.5).color(ACCENT_PURPLE),
                 )

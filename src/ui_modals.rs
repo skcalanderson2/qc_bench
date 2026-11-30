@@ -213,6 +213,16 @@ pub fn draw_modal_overlay(
                             }
                         }
 
+                        let why_btn = action_btn("WHY? [W]", ACCENT_GREEN, false, 92.0);
+                        if ui
+                            .add(why_btn)
+                            .on_hover_text("Why this lab's concepts & technology matter in quantum computing [W]")
+                            .clicked()
+                        {
+                            *overlay = Overlay::Why(idx);
+                            sim.pending_sfx.push(SfxEvent::Select);
+                        }
+
                         if let Some(yt) = &vid_id {
                             let v_btn = action_btn("> VIDEO GUIDE [V]", ACCENT_RED, false, 146.0);
                             if ui.add(v_btn).clicked() {
@@ -246,6 +256,117 @@ pub fn draw_modal_overlay(
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let go_btn = action_btn("START LAB [ENTER]", ACCENT_CYAN, true, 148.0);
                             if ui.add(go_btn).clicked() {
+                                close_modal = true;
+                            }
+                        });
+                    });
+                });
+        }
+
+        // 1b. Why It Matters — Wider Quantum Computing Significance [W]
+        Overlay::Why(idx) => {
+            let lvl = sim.levels[idx].clone();
+            let vid_id = videos.id_for_level(idx).map(|s| s.to_string());
+            let target_w = 720.0_f32;
+            let w = target_w.min(screen.width() - 32.0);
+            let body_max_h = (screen.height() - 190.0).clamp(240.0, 480.0);
+            egui::Window::new("WHY IT MATTERS")
+                .order(Order::Foreground)
+                .collapsible(false)
+                .resizable(false)
+                .title_bar(false)
+                .min_width(w)
+                .max_width(w)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(modal_frame(ACCENT_GREEN))
+                .show(ctx, |ui| {
+                    let mut style = (*ui.ctx().style()).clone();
+                    style.spacing.scroll = egui::style::ScrollStyle::solid();
+                    ui.set_style(style);
+
+                    ui.horizontal(|ui| {
+                        ui.image((emblem_tex.id(), Vec2::splat(36.0)));
+                        ui.vertical(|ui| {
+                            ui.label(
+                                RichText::new("WHY IT MATTERS IN QUANTUM COMPUTING")
+                                    .strong()
+                                    .size(11.0)
+                                    .color(ACCENT_GREEN),
+                            );
+                            ui.label(RichText::new(lvl.title).strong().size(18.5).color(TEXT_WHITE));
+                            ui.label(RichText::new(lvl.subtitle).size(11.5).color(TEXT_MUTED));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                            if close_x_btn(ui) {
+                                close_modal = true;
+                            }
+                        });
+                    });
+                    ui.add_space(10.0);
+
+                    egui::ScrollArea::vertical()
+                        .id_salt(("lvl_why_scroll", idx))
+                        .max_height(body_max_h)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            egui::Frame::NONE
+                                .fill(Color32::from_rgb(13, 28, 34))
+                                .stroke(Stroke::new(1.0_f32, ACCENT_GREEN))
+                                .corner_radius(CornerRadius::same(6))
+                                .inner_margin(egui::Margin::symmetric(14, 12))
+                                .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    for (p_idx, para) in lvl.why_it_matters.split("\n\n").enumerate() {
+                                        if p_idx > 0 {
+                                            ui.add_space(10.0);
+                                        }
+                                        if let Some((heading, body)) = para.split_once(": ") {
+                                            if heading.len() <= 36
+                                                && heading
+                                                    .chars()
+                                                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == ' ' || c == '&' || c == '/' || c == '-')
+                                            {
+                                                ui.label(
+                                                    RichText::new(heading)
+                                                        .strong()
+                                                        .size(11.0)
+                                                        .color(ACCENT_AMBER),
+                                                );
+                                                ui.add_space(2.0);
+                                                ui.label(RichText::new(body).size(13.5).color(TEXT_WHITE));
+                                                continue;
+                                            }
+                                        }
+                                        ui.label(RichText::new(para).size(13.5).color(TEXT_WHITE));
+                                    }
+                                });
+                        });
+
+                    ui.add_space(10.0);
+                    ui.horizontal_wrapped(|ui| {
+                        let br_btn = action_btn("BRIEFING [H]", ACCENT_CYAN, false, 114.0);
+                        if ui.add(br_btn).clicked() {
+                            *overlay = Overlay::Level(idx);
+                            sim.pending_sfx.push(SfxEvent::Select);
+                        }
+
+                        let gl_btn = action_btn("GLOSSARY [T]", ACCENT_AMBER, false, 118.0);
+                        if ui.add(gl_btn).clicked() {
+                            *overlay = Overlay::Glossary;
+                            sim.pending_sfx.push(SfxEvent::Select);
+                        }
+
+                        if let Some(yt) = &vid_id {
+                            let v_btn = action_btn("> VIDEO GUIDE [V]", ACCENT_RED, false, 146.0);
+                            if ui.add(v_btn).clicked() {
+                                open_lab_video(lvl.title, yt);
+                                sim.pending_sfx.push(SfxEvent::Select);
+                            }
+                        }
+
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let back_btn = action_btn("BACK TO LAB [ESC]", ACCENT_GREEN, true, 148.0);
+                            if ui.add(back_btn).clicked() {
                                 close_modal = true;
                             }
                         });
@@ -381,7 +502,7 @@ pub fn draw_modal_overlay(
                                 "[S] — Toggle Free-Build Sandbox Lab (custom qubits/columns, #bp= share links, and Educator #challenge= Builder with student verification codes).",
                                 "[T] — Open Searchable Quantum Computing Terminology & QPU Glossary.",
                                 "[G] — Open 33-Lab Quantum Lab Report & Printable Completion Certificate.",
-                                "[H] / [I] / [V] — Open Level Briefing / Progressive Hints / Lab Video Guide.",
+                                "[H] / [W] / [I] / [V] — Open Level Briefing / Why It Matters / Progressive Hints / Lab Video Guide.",
                                 "[Cmd/Ctrl+Z] / [Cmd/Ctrl+Shift+Z] — 64-step Undo / Redo.",
                             ],
                         );

@@ -298,9 +298,14 @@ impl QcBenchApp {
                     }
                 } else if matches!(
                     self.overlay,
-                    Overlay::Level(_) | Overlay::Comp(_) | Overlay::ChallengeInfo
+                    Overlay::Level(_) | Overlay::Why(_) | Overlay::Comp(_) | Overlay::ChallengeInfo
                 ) {
                     if let Overlay::Level(idx) = self.overlay {
+                        if ctx.input(|i| !i.modifiers.command && !i.modifiers.ctrl && i.key_pressed(Key::W)) {
+                            self.overlay = Overlay::Why(idx);
+                            self.sfx.play(SfxEvent::Select);
+                            return;
+                        }
                         if ctx.input(|i| i.key_pressed(Key::V)) {
                             if let Some(vid) = self.videos.id_for_level(idx) {
                                 open_lab_video(self.sim.levels[idx].title, vid);
@@ -308,6 +313,33 @@ impl QcBenchApp {
                                 return;
                             }
                         }
+                    } else if let Overlay::Why(idx) = self.overlay {
+                        if ctx.input(|i| !i.modifiers.command && !i.modifiers.ctrl && i.key_pressed(Key::H)) {
+                            self.overlay = Overlay::Level(idx);
+                            self.sfx.play(SfxEvent::Select);
+                            return;
+                        }
+                        if ctx.input(|i| !i.modifiers.command && !i.modifiers.ctrl && i.key_pressed(Key::T)) {
+                            self.overlay = Overlay::Glossary;
+                            self.sfx.play(SfxEvent::Select);
+                            return;
+                        }
+                        if ctx.input(|i| i.key_pressed(Key::V)) {
+                            if let Some(vid) = self.videos.id_for_level(idx) {
+                                open_lab_video(self.sim.levels[idx].title, vid);
+                                self.sfx.play(SfxEvent::Select);
+                                return;
+                            }
+                        }
+                        if ctx.input(|i| {
+                            i.key_pressed(Key::Enter)
+                                || i.key_pressed(Key::Space)
+                                || (!i.modifiers.command && !i.modifiers.ctrl && i.key_pressed(Key::W))
+                        }) {
+                            self.overlay = Overlay::None;
+                            self.sfx.play(SfxEvent::Select);
+                        }
+                        return;
                     }
                     if ctx.input(|i| {
                         i.key_pressed(Key::Enter) || i.key_pressed(Key::Space) || i.key_pressed(Key::H)
@@ -338,6 +370,7 @@ impl QcBenchApp {
             ui_help_f1,
             glossary_t,
             help_h,
+            why_w,
             hint_i,
             video_v,
             preview_l,
@@ -387,6 +420,7 @@ impl QcBenchApp {
                 i.key_pressed(Key::F1) || (i.modifiers.shift && i.key_pressed(Key::Slash)),
                 !cmd && i.key_pressed(Key::T),
                 i.key_pressed(Key::H),
+                !cmd && i.key_pressed(Key::W),
                 i.key_pressed(Key::I),
                 !cmd && i.key_pressed(Key::V),
                 i.key_pressed(Key::L),
@@ -436,6 +470,9 @@ impl QcBenchApp {
             self.sfx.play(SfxEvent::Select);
         } else if preview_l {
             self.sim.align_preview = !self.sim.align_preview;
+            self.sfx.play(SfxEvent::Select);
+        } else if why_w && !self.sim.sandbox_mode && !self.sim.challenge_mode {
+            self.overlay = Overlay::Why(self.sim.level_idx);
             self.sfx.play(SfxEvent::Select);
         } else if hint_i && !self.sim.sandbox_mode && !self.sim.challenge_mode {
             self.sim.hint_tier = self.sim.hint_tier.max(1);
@@ -1444,6 +1481,10 @@ impl eframe::App for QcBenchApp {
                 }
                 if act.open_inspector {
                     self.overlay = Overlay::Inspector;
+                    self.sfx.play(SfxEvent::Select);
+                }
+                if act.open_why {
+                    self.overlay = Overlay::Why(self.sim.level_idx);
                     self.sfx.play(SfxEvent::Select);
                 }
                 if act.open_hint {

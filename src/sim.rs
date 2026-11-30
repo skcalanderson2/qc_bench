@@ -3430,4 +3430,27 @@ mod tests {
         sim.undo();
         assert_eq!(sim.ops.len(), 4);
     }
+
+    #[test]
+    fn all_labs_have_ascii_why_it_matters_explanations() {
+        let levels = crate::levels::build_levels();
+        assert_eq!(levels.len(), 33);
+        for (idx, lvl) in levels.iter().enumerate() {
+            assert!(
+                lvl.why_it_matters.len() >= 180,
+                "Lab {idx} ({}) why_it_matters is unexpectedly short",
+                lvl.title
+            );
+            assert!(
+                lvl.why_it_matters.is_ascii(),
+                "Lab {idx} ({}) why_it_matters contains non-ASCII characters",
+                lvl.title
+            );
+            assert!(
+                lvl.why_it_matters.contains("THE BIG PICTURE:"),
+                "Lab {idx} ({}) why_it_matters missing 'THE BIG PICTURE:' section",
+                lvl.title
+            );
+        }
+    }
 }

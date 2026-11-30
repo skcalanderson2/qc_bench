@@ -686,6 +686,7 @@ pub struct LevelDef {
     pub title: &'static str,
     pub subtitle: &'static str,
     pub briefing: &'static str,
+    pub why_it_matters: &'static str,
     pub hint_nudge: &'static str,
     pub hint_tactical: &'static str,
     pub goal_text: &'static str,
@@ -768,6 +769,7 @@ pub enum ChallengeTargetKind {
 pub enum Overlay {
     None,
     Level(usize),
+    Why(usize),
     Comp(&'static str),
     UiHelp,
     Glossary,
